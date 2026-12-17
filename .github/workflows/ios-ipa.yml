@@ -1,0 +1,112 @@
+# 青简 iOS 无签名 IPA 打包（手动触发）。
+# 官方仓库还没有 iOS 打包 workflow，这是 fork 自用版：编 Rust 静态库 -> 取真实词库 ->
+# xcodebuild 关签名构建 -> Payload 打成 .ipa -> upload-artifact 下载后自签安装。
+# 风格与 ci.yml / release.yml 对齐：actions 钉 commit、macos-26、Rust 1.100.0。
+name: ios-ipa
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ios-ipa:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # 真实词库不在仓库里（/data 被 gitignore），从词库/模型仓库下载并按 lock 校验。
+      # --platform android 是故意的：models.lock 里 zhangju-lite.qjm 只标了 android，
+      # 而 apps/ios/prepare-data.sh 拷进包的正是 lite 模型；词库（dicts.lock）不分平台，全取。
+      # 取不到就让这一步红，绝不静默回退 assets/sample 样例词库打个假包。
+      - name: Fetch product data (real dictionary + lite model)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools/release/data-fetch.sh --platform android
+          if [[ ! -f data/generated/dict.qj ]]; then
+            echo "::error::data/generated/dict.qj 不存在，真实词库没取到，停止打包（不回退样例词库）"
+            ls -la data/generated || true
+            exit 1
+          fi
+          ls -lh data/generated
+
+      # 编两份 qingjian-mobile 静态库到 apps/ios/RustBridge/（扩展版不联网 + 宿主版 host-services）
+      - name: Build Rust static libraries
+        run: apps/ios/build-rust.sh aarch64-apple-ios release
+
+      # 把 data/generated 的词库/模型拷进 apps/ios/Resources/Data/（扩展只读 mmap）
+      - name: Prepare bundled data
+        run: |
+          apps/ios/prepare-data.sh
+          if [[ ! -f apps/ios/Resources/Data/dict.qj ]]; then
+            echo "::error::Resources/Data/dict.qj 不存在，prepare-data 回退了样例词库，停止打包"
+            ls -lh apps/ios/Resources/Data || true
+            exit 1
+          fi
+
+      # 无签名构建：关掉签名并清掉官方 DEVELOPMENT_TEAM（BZGSG4PJ52），
+      # 产物 .app 之后用 AltStore/SideStore/Sideloadly 以自己的 Apple ID 重签。
+      # 命令与 docs/notes/ios.md 的本机验编译一致，只多了 Release 与签名覆盖。
+      - name: Build QingjianIOS (unsigned)
+        run: |
+          xcodebuild build \
+            -project apps/ios/QingjianIOS.xcodeproj \
+            -scheme QingjianIOS \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package IPA
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/QingjianIOS.app"
+          if [[ ! -d "$APP" ]]; then
+            echo "::error::没找到 $APP，构建产物路径不对"
+            find "$RUNNER_TEMP/DerivedData/Build/Products" -maxdepth 3 -name '*.app' || true
+            exit 1
+          fi
+          if [[ ! -d "$APP/PlugIns/QingjianKeyboard.appex" ]]; then
+            echo "::error::.app 里没有 PlugIns/QingjianKeyboard.appex，键盘扩展没嵌进去"
+            ls -la "$APP" "$APP/PlugIns" || true
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -r -y -q Qingjian-iOS.ipa Payload)
+          ls -lh "$RUNNER_TEMP/ipa/Qingjian-iOS.ipa"
+          {
+            echo "### Qingjian iOS IPA（无签名）"
+            echo ""
+            echo "- 大小：$(du -h "$RUNNER_TEMP/ipa/Qingjian-iOS.ipa" | cut -f1)"
+            echo "- 词库：真实词库（dict.qj 已校验存在）"
+            echo "- 安装：下载 artifact 里的 Qingjian-iOS.ipa，用 AltStore/SideStore/Sideloadly 自签（免费 Apple ID 7 天过期）"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Qingjian-iOS-ipa
+          if-no-files-found: error
+          path: ${{ runner.temp }}/ipa/Qingjian-iOS.ipa
