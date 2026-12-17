@@ -1,0 +1,105 @@
+# 青简 iOS 无签名 IPA 打包（Codemagic 版，手动触发）。
+# 与 ios-ipa.yml（GitHub Actions 版）同一套构建逻辑平移过来：
+# 装 Rust -> 取真实词库 -> 编静态库 -> prepare-data -> xcodebuild 关签名构建
+# -> 校验键盘扩展 -> Payload 打成 Qingjian-iOS.ipa -> artifacts 下载后自签安装。
+# 放仓库根目录，在 Codemagic 里选 ios-ipa workflow 手动 Start new build。
+workflows:
+  ios-ipa:
+    name: 青简 iOS 无签名 IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      vars:
+        CARGO_TERM_COLOR: always
+    # 个人账号缓存上限 3GB，只缓存 cargo 下载的依赖包，不缓存 target 编译产物（太大）
+    cache:
+      cache_paths:
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+    scripts:
+      # Codemagic 机器预装 Xcode，但 Rust 是否预装/版本对不对不确定，
+      # 用 rustup 装仓库 rust-toolchain.toml 钉的 1.100.0（minimal 够用，省时间）
+      - name: 安装 Rust 1.100.0 + iOS target
+        script: |
+          set -e
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.0
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add aarch64-apple-ios
+          rustc --version
+          cargo --version
+          xcodebuild -version
+
+      # 真实词库不在仓库里（/data 被 gitignore），从词库/模型仓库下载并按 lock 校验。
+      # 下载源是 Gitee/GitHub 公开 release 直链，不需要任何 token。
+      # --platform android 是故意的：models.lock 里 zhangju-lite.qjm 只标了 android，
+      # 而 apps/ios/prepare-data.sh 拷进包的正是 lite 模型；词库不分平台，全取。
+      # 取不到就让这一步红，绝不静默回退 assets/sample 样例词库打个假包。
+      - name: 下载真实词库和模型
+        script: |
+          set -e
+          tools/release/data-fetch.sh --platform android
+          if [[ ! -f data/generated/dict.qj ]]; then
+            echo "错误：data/generated/dict.qj 不存在，真实词库没取到，停止打包（不回退样例词库）"
+            ls -la data/generated || true
+            exit 1
+          fi
+          ls -lh data/generated
+
+      # 编两份 qingjian-mobile 静态库到 apps/ios/RustBridge/（扩展版不联网 + 宿主版 host-services）
+      # 注意：每步 script 是独立 shell，PATH 要重新 export
+      - name: 编 Rust 静态库
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          apps/ios/build-rust.sh aarch64-apple-ios release
+
+      # 把 data/generated 的词库/模型拷进 apps/ios/Resources/Data/（扩展只读 mmap）
+      - name: 准备随包词库数据
+        script: |
+          set -e
+          apps/ios/prepare-data.sh
+          if [[ ! -f apps/ios/Resources/Data/dict.qj ]]; then
+            echo "错误：Resources/Data/dict.qj 不存在，prepare-data 回退了样例词库，停止打包"
+            ls -lh apps/ios/Resources/Data || true
+            exit 1
+          fi
+
+      # 无签名构建：关掉签名并清掉官方 DEVELOPMENT_TEAM，
+      # 产物 .app 之后用 AltStore/SideStore/Sideloadly 以自己的 Apple ID 重签。
+      - name: xcodebuild 无签名构建
+        script: |
+          set -e
+          xcodebuild build \
+            -project apps/ios/QingjianIOS.xcodeproj \
+            -scheme QingjianIOS \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$CM_BUILD_DIR/build/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM=""
+
+      - name: 打包 IPA 并校验键盘扩展
+        script: |
+          set -e
+          APP="$CM_BUILD_DIR/build/DerivedData/Build/Products/Release-iphoneos/QingjianIOS.app"
+          if [[ ! -d "$APP" ]]; then
+            echo "错误：没找到 $APP，构建产物路径不对"
+            find "$CM_BUILD_DIR/build/DerivedData/Build/Products" -maxdepth 3 -name '*.app' || true
+            exit 1
+          fi
+          if [[ ! -d "$APP/PlugIns/QingjianKeyboard.appex" ]]; then
+            echo "错误：.app 里没有 PlugIns/QingjianKeyboard.appex，键盘扩展没嵌进去"
+            ls -la "$APP" "$APP/PlugIns" || true
+            exit 1
+          fi
+          mkdir -p "$CM_BUILD_DIR/build/ipa/Payload"
+          cp -R "$APP" "$CM_BUILD_DIR/build/ipa/Payload/"
+          (cd "$CM_BUILD_DIR/build/ipa" && zip -r -y -q "$CM_BUILD_DIR/Qingjian-iOS.ipa" Payload)
+          ls -lh "$CM_BUILD_DIR/Qingjian-iOS.ipa"
+          echo "完成：Qingjian-iOS.ipa（无签名，真实词库已校验），在 artifacts 里下载后自签安装"
+    artifacts:
+      - Qingjian-iOS.ipa
