@@ -46,10 +46,16 @@ impl InputSession {
             self.refresh();
             return None;
         }
-        // 中文模式下按住 Shift 直接输入大写字母；已组句时先上屏原样字母
+        // 中文模式下按住 Shift 直接输入大写字母；但双拼/五笔空缓冲区的 Shift+U / Shift+V 是问字/算式模式入口
         if upper {
+            let upper_ch = ch.to_ascii_uppercase();
+            if !self.is_composing() && self.engine.takes_mode_letter(upper_ch) {
+                self.engine.push(upper_ch);
+                self.refresh();
+                return None;
+            }
             let mut commit = self.engine.take_raw();
-            commit.push(ch.to_ascii_uppercase());
+            commit.push(upper_ch);
             self.refresh();
             return Some(ShellCommand::CommitText(commit));
         }
@@ -71,7 +77,8 @@ impl InputSession {
             self.active_mode = KeyboardMode::NineKey;
             self.sync_scheme_to_engine();
         }
-        if digit == '1' && self.engine.composition().is_empty() {
+        if digit == '1' {
+            self.push_separator();
             return None;
         }
         self.engine.push(digit);
@@ -141,9 +148,14 @@ impl InputSession {
         None
     }
 
-    /// 输入十四键分词符（仅组句中生效）。
+    /// 输入分词符（九宫格「1 分词」、十四键「分词」、全键盘/双拼组句中「分词」；仅组句中生效）。
     pub fn push_separator(&mut self) {
-        if self.is_composing() {
+        if !self.is_composing() {
+            return;
+        }
+        let text = self.engine.composition().text();
+        let cursor = self.engine.composition().cursor().min(text.len());
+        if cursor > 0 && !text[..cursor].ends_with('\'') {
             self.engine.push('\'');
             self.refresh();
         }

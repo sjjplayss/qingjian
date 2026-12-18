@@ -283,7 +283,11 @@ impl Engine {
         if self.unpin_nine_key() {
             return true;
         }
-        let before = self.nine_key.then(|| self.composition.text().to_owned());
+        let before = (self.nine_key
+            && !self.english_mode
+            && !self.question_mode()
+            && !self.expression_mode())
+        .then(|| self.composition.text().to_owned());
         let removed = self.composition.backspace();
         if removed {
             if let Some(before) = before {
@@ -642,7 +646,7 @@ impl Engine {
             return false;
         }
         let body = self.modes().question_body(text, self.zhuyin);
-        let chaizi_hit = body.bytes().all(|b| b.is_ascii_alphabetic())
+        let chaizi_hit = body.bytes().all(|b| b.is_ascii_alphabetic() || b == b'\'')
             && (crate::chaizi::has_match(body)
                 || self
                     .shuangpin_chaizi_decoded(body)
