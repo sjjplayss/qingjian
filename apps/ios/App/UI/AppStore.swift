@@ -64,6 +64,7 @@ final class AppStore: ObservableObject {
         case "NINE_KEY": return "九宫格"
         case "FOURTEEN_KEY": return "14 键"
         case "SHUANGPIN": return "双拼"
+        case "FOURTEEN_SHUANGPIN": return "双拼14"
         case "WUBI": return "五笔"
         case "ZHUYIN": return "注音"
         default: return "全键盘"

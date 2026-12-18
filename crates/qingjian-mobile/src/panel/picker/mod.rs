@@ -17,7 +17,7 @@ use crate::surface::icons::PanelIcon;
 use crate::theme::MobilePalette;
 use bamboo_slip::{Canvas, FontWeight, TextPainter};
 
-pub(in crate::panel) const PICKER_CHOICES: [PickerChoice; 8] = [
+pub(in crate::panel) const PICKER_CHOICES: [PickerChoice; 9] = [
     PickerChoice {
         target: PickerTarget::Chinese(KeyboardMode::NineKey),
         glyph: "拼",
@@ -41,6 +41,12 @@ pub(in crate::panel) const PICKER_CHOICES: [PickerChoice; 8] = [
         glyph: "双",
         keys: "26",
         label: "双拼",
+    },
+    PickerChoice {
+        target: PickerTarget::Chinese(KeyboardMode::FourteenShuangpin),
+        glyph: "双",
+        keys: "14",
+        label: "双拼 14 键",
     },
     PickerChoice {
         target: PickerTarget::Chinese(KeyboardMode::Wubi),

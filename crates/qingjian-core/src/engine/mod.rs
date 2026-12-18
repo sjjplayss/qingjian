@@ -391,6 +391,10 @@ pub struct Engine {
     /// 开着 `nine_key` 时是哪种键盘。
     keypad: Keypad,
 
+    /// 并键键盘的编码是双拼方案（十四键小鹤）：音节两键一编、再并键消歧；
+    /// `None` 是全拼并键。只在 `nine_key` 开着时起作用，与 26 键双拼的 `shuangpin` 互斥使用。
+    keypad_shuangpin: Option<Arc<Layout>>,
+
     /// 九宫格 / 十四键含模糊音补充音节的码表；未开模糊音或无补充音节时为 `None`（复用静态码表）。
     nine_key_fuzzy_table: Option<crate::nine_key::CodeTable>,
 
@@ -720,6 +724,7 @@ impl Engine {
             zhuyin: false,
             nine_key: false,
             keypad: Keypad::Nine,
+            keypad_shuangpin: None,
             nine_key_fuzzy_table: None,
             nine_key_english_index: std::cell::RefCell::new(None),
             nine_key_unpinned: None,

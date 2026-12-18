@@ -102,6 +102,41 @@ fn fourteen_key_shuangpin_and_numeric_return_to_primary() {
 }
 
 #[test]
+fn fourteen_shuangpin_reuses_fourteen_key_layout_and_decodes_xiaohe() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    kb.set_shuangpin("xiaohe", false, true);
+    kb.set_mode(KeyboardMode::FourteenShuangpin);
+    assert_eq!(kb.mode(), KeyboardMode::FourteenShuangpin);
+    // 皮肤与原十四键一致：并键键面 + 分词键都在
+    assert!(
+        kb.layout()
+            .keys
+            .iter()
+            .any(|k| matches!(k.action, KeyAction::PairKey { code: 'Q', .. }))
+    );
+    assert!(
+        kb.layout()
+            .keys
+            .iter()
+            .any(|k| matches!(k.action, KeyAction::Separator))
+    );
+    // 你好 nihc 在十四键上点 B U G C
+    for (idx, code) in "BUGC".chars().enumerate() {
+        let (x, y) = find_key_center(
+            &kb,
+            |a| matches!(a, KeyAction::PairKey { code: c, .. } if *c == code),
+        );
+        tap_at(&mut kb, 1, x, y, 200 + idx as u64 * 40);
+    }
+    assert_eq!(kb.mode(), KeyboardMode::FourteenShuangpin);
+    assert!(
+        kb.session().candidates().iter().any(|c| c.word == "你好"),
+        "十四键小鹤 BUGC 应查出「你好」: {:?}",
+        kb.session().candidates()
+    );
+}
+
+#[test]
 fn zhuyin_layout_and_options_json() {
     let mut kb = sample_keyboard(SurfaceMetrics::default());
 

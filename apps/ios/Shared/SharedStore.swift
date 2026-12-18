@@ -39,6 +39,7 @@ enum SharedStore {
         ("NINE_KEY", "九宫格"),
         ("FOURTEEN_KEY", "十四键"),
         ("SHUANGPIN", "双拼"),
+        ("FOURTEEN_SHUANGPIN", "双拼 14 键"),
         ("WUBI", "五笔"),
         ("ZHUYIN", "注音"),
     ]

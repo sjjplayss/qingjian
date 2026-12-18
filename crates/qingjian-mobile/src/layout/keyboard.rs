@@ -116,7 +116,7 @@ impl KeyboardLayout {
                 ),
                 None,
             ),
-            KeyboardMode::FourteenKey => (
+            KeyboardMode::FourteenKey | KeyboardMode::FourteenShuangpin => (
                 build_fourteen_key(width_px as f32, kb_top, kb_height, scale, metrics, spec),
                 None,
             ),
@@ -199,6 +199,7 @@ impl KeyboardLayout {
             ),
             KeyboardMode::Qwerty
             | KeyboardMode::FourteenKey
+            | KeyboardMode::FourteenShuangpin
             | KeyboardMode::Shuangpin
             | KeyboardMode::Wubi
             | KeyboardMode::Zhuyin

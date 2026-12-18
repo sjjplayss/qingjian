@@ -26,7 +26,12 @@ impl Engine {
         {
             return false;
         }
-        let end = start + alternative.len();
+        // 双拼并键两码一音节，选定的写法可以比位置长（`GC` 选 `hao`）
+        let end = if self.keypad_shuangpin.is_some() {
+            start + position.len
+        } else {
+            start + alternative.len()
+        };
         let mut pinned = String::with_capacity(text.len() + 1);
         pinned.push_str(&text[..start]);
         pinned.push_str(alternative);
@@ -68,7 +73,14 @@ impl Engine {
             return false;
         }
         let spelling = last.to_owned();
-        let digits = self.keypad.codes(last);
+        let digits = match &self.keypad_shuangpin {
+            // 双拼并键退回的是方案编码的并键码（`hao` → `GC`），不是全拼字母的码
+            Some(layout) => layout
+                .encode(last)
+                .map(|keys| self.keypad.codes(&keys.iter().collect::<String>()))
+                .unwrap_or_else(|| self.keypad.codes(last)),
+            None => self.keypad.codes(last),
+        };
         let after = match after.strip_prefix('\'') {
             Some(keys) if keys.chars().next().is_some_and(|c| self.keypad.is_code(c)) => keys,
             _ => after,
@@ -135,6 +147,10 @@ impl Engine {
     /// 键没变时（只挪过光标、或刚退回一个选定的音节）已经记着的音节不换，只补上没记的：
     /// 挪到半个音节里时拼音行已经换过读法，再记会越挪越偏。
     pub(in crate::engine) fn keep_nine_key_reading(&mut self, marked: &str) {
+        // 双拼并键的写法与键数不等长，保读法按一字母一键记会对不上，先不保
+        if self.keypad_shuangpin.is_some() {
+            return;
+        }
         let text = self.composition.text();
         let keys: Vec<usize> = text
             .char_indices()

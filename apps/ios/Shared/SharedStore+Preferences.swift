@@ -133,7 +133,7 @@ extension SharedStore {
         set { defaults.set(newValue, forKey: wubiClearOnEmptyKey) }
     }
 
-    /// 持久化的主键盘布局（`QWERTY` / `NINE_KEY` / `FOURTEEN_KEY` / `SHUANGPIN` / `WUBI` / `ZHUYIN`）。
+    /// 持久化的主键盘布局（`QWERTY` / `NINE_KEY` / `FOURTEEN_KEY` / `SHUANGPIN` / `WUBI` / `ZHUYIN` / `FOURTEEN_SHUANGPIN`）。
     static var keyboardLayout: String {
         get { defaults.string(forKey: keyboardLayoutKey) ?? "QWERTY" }
         set { defaults.set(newValue, forKey: keyboardLayoutKey) }

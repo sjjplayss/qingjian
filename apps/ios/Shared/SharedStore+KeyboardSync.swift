@@ -90,6 +90,8 @@ extension SharedStore {
             return 5
         case "ZHUYIN":
             return 6
+        case "FOURTEEN_SHUANGPIN":
+            return 8
         default:
             return 0
         }

@@ -14,8 +14,12 @@ impl Engine {
         if query.text != self.composition.text() {
             return false;
         }
-        let Some(cursor) = text_cursor(query, index, self.shuangpin.is_some(), self.nine_key)
-        else {
+        let Some(cursor) = text_cursor(
+            query,
+            index,
+            self.shuangpin.is_some() || self.keypad_shuangpin.is_some(),
+            self.nine_key,
+        ) else {
             return false;
         };
         self.composition.move_to(cursor);
@@ -54,6 +58,8 @@ fn text_cursor(query: &Query, index: usize, shuangpin: bool, nine_key: bool) -> 
         );
     }
     match (query.decoded_keys, shuangpin) {
+        // 双拼并键（十四键小鹤）两码一音节，按音节对，不按字母对
+        _ if nine_key && shuangpin => Some(syllable_cursor(text, typed, at)),
         (false, _) => Some(letter_cursor(text, typed, at)),
         _ if nine_key => Some(letter_cursor(text, typed, at)),
         (true, true) => Some(syllable_cursor(text, typed, at)),

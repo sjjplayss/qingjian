@@ -1,6 +1,7 @@
 //! 会话设置：输入上下文、方案与选项，词库、释义表与通讯录的挂载与同步。
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use qingjian_core::nine_key::Keypad;
 use qingjian_core::{
@@ -83,7 +84,10 @@ impl InputSession {
         }
         self.shuangpin_scheme = scheme;
         self.shuangpin_raw_preedit = raw_preedit;
-        if self.active_mode != KeyboardMode::Shuangpin {
+        if !matches!(
+            self.active_mode,
+            KeyboardMode::Shuangpin | KeyboardMode::FourteenShuangpin
+        ) {
             return None;
         }
         let raw = self.engine.take_raw();
@@ -165,6 +169,7 @@ impl InputSession {
 
     pub(in crate::session::input) fn sync_scheme_to_engine(&mut self) {
         self.engine.set_nine_key(false);
+        self.engine.set_keypad_shuangpin(None);
         self.engine.set_zhuyin_mode(false);
         self.engine.set_shuangpin(None);
         self.engine.set_code_scheme(None);
@@ -179,6 +184,12 @@ impl InputSession {
             KeyboardMode::FourteenKey => {
                 self.engine.set_nine_key(true);
                 self.engine.set_keypad(Keypad::Fourteen);
+            }
+            KeyboardMode::FourteenShuangpin => {
+                self.engine.set_nine_key(true);
+                self.engine.set_keypad(Keypad::Fourteen);
+                self.engine
+                    .set_keypad_shuangpin(Some(Arc::new(self.shuangpin_scheme.layout().clone())));
             }
             KeyboardMode::Shuangpin => {
                 self.engine.set_shuangpin(Some(self.shuangpin_scheme));

@@ -11,7 +11,8 @@ impl Engine {
     /// 末尾没打完的音节（候选音节比剩下的输入长）把输入吃完。
     pub(in crate::engine) fn nine_key_consumed(&self, candidate: &Candidate) -> usize {
         let scope_str = self.composition.scope();
-        if self.fuzzy.any() && !candidate.syllables.is_empty() {
+        if (self.fuzzy.any() || self.keypad_shuangpin.is_some()) && !candidate.syllables.is_empty()
+        {
             let (lattice, _) = nine_key::lattice_with_table(scope_str, self.nine_key_table());
             if let Some(consumed) =
                 display::align_consumed(&lattice, &candidate.syllables, &self.fuzzy)

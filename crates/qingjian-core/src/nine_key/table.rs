@@ -3,11 +3,15 @@
 use std::collections::HashMap;
 
 use super::{INTERJECTIONS, Keypad, Position, interjection};
-use crate::parser::{INITIALS, MAX_SYLLABLE_LEN, SYLLABLES};
+use crate::parser::{self, INITIALS, MAX_SYLLABLE_LEN, SYLLABLES};
+use crate::shuangpin::Layout;
 
 /// 一种键盘的键码 → 写法的三张表，从全拼音节表（可选叠加模糊音补充音节）生成。
 pub(crate) struct CodeTable {
     keypad: Keypad,
+
+    /// 双拼编码（十四键小鹤这类）：音节先按方案编成两键、再并键成码；`None` 是全拼并键。
+    shuangpin: Option<Layout>,
 
     /// 码 → 完整音节。
     syllables: HashMap<String, Vec<String>>,
@@ -16,7 +20,7 @@ pub(crate) struct CodeTable {
     prefixes: HashMap<String, Vec<String>>,
 
     /// 码 → 声母（简拼位置用）。
-    initials: HashMap<String, Vec<&'static str>>,
+    initials: HashMap<String, Vec<String>>,
 }
 
 impl CodeTable {
@@ -48,16 +52,139 @@ impl CodeTable {
         for syllable in extra_syllables {
             add_syllable(syllable);
         }
-        let mut initials: HashMap<String, Vec<&'static str>> = HashMap::new();
+        let mut initials: HashMap<String, Vec<String>> = HashMap::new();
         for initial in INITIALS {
-            initials.entry(code(initial)).or_default().push(initial);
+            initials
+                .entry(code(initial))
+                .or_default()
+                .push((*initial).to_owned());
         }
         Self {
             keypad,
+            shuangpin: None,
             syllables,
             prefixes,
             initials,
         }
+    }
+
+    /// 双拼并键码表：枚举全部双拼键对、取每对的全部合法音节，再把两键并键成两个码
+    /// （如小鹤 `ni` 的 `ni` 键在十四键上是 `BU`，零声母 `ai` 的 `ai` / `ad` 两写法都收）。
+    /// 一码的位置读声母（简拼 / 打了一半），两码是完整音节。
+    /// 方案里用到 `;` 键的音节没有并键码，跳过（小鹤不用 `;`）。
+    pub(crate) fn build_shuangpin(
+        keypad: Keypad,
+        layout: &Layout,
+        extra_syllables: &[String],
+    ) -> Self {
+        let mut syllables: HashMap<String, Vec<String>> = HashMap::new();
+        let mut prefixes: HashMap<String, Vec<String>> = HashMap::new();
+        let mut add = |code: String, syllable: &str| {
+            let entry = syllables.entry(code.clone()).or_default();
+            if !entry.iter().any(|known| known == syllable) {
+                entry.push(syllable.to_owned());
+            }
+            let entry = prefixes.entry(code).or_default();
+            if !entry.iter().any(|known| known == syllable) {
+                entry.push(syllable.to_owned());
+            }
+        };
+        for first in 'a'..='z' {
+            for second in 'a'..='z' {
+                let Some(code) = [first, second]
+                    .iter()
+                    .map(|key| keypad.code_of(*key))
+                    .collect::<Option<String>>()
+                else {
+                    continue;
+                };
+                for syllable in layout.syllables(first, second) {
+                    add(code.clone(), &syllable);
+                }
+            }
+        }
+        for syllable in extra_syllables {
+            if let Some(keys) = layout.encode(syllable)
+                && let Some(code) = keys
+                    .iter()
+                    .map(|key| keypad.code_of(*key))
+                    .collect::<Option<String>>()
+            {
+                add(code, syllable);
+            }
+        }
+        // 一码读什么：键上每个字母当双拼首键时的声母（或零声母元音），如 `B` 键是 b / n，`U` 键是 sh
+        let mut initials: HashMap<String, Vec<String>> = HashMap::new();
+        for letter in 'a'..='z' {
+            let Some(code) = keypad.code_of(letter) else {
+                continue;
+            };
+            let Some(partial) = layout.partial(letter) else {
+                continue;
+            };
+            let entry = initials.entry(code.to_string()).or_default();
+            if !entry.contains(&partial) {
+                entry.push(partial);
+            }
+        }
+        for (code, partials) in &initials {
+            prefixes.insert(code.clone(), partials.clone());
+        }
+        Self {
+            keypad,
+            shuangpin: Some(layout.clone()),
+            syllables,
+            prefixes,
+            initials,
+        }
+    }
+
+    /// 写法 `text` 与输入段 `span` 对不对得上：全拼时已选定字母逐位对；
+    /// 双拼时已选定字母是双拼键、键码是并键码，都按方案编码对（如 `Bi` 对 `ni`、`GC` 对 `hao`）。
+    fn fits(&self, span: &str, text: &str) -> bool {
+        let Some(layout) = &self.shuangpin else {
+            return span
+                .bytes()
+                .zip(text.bytes())
+                .all(|(typed, letter)| !typed.is_ascii_lowercase() || typed == letter);
+        };
+        if span.len() == 1 {
+            // 一码的写法是声母或零声母元音；选定的字母按首键读它
+            let typed = span.chars().next().unwrap_or_default();
+            return if typed.is_ascii_lowercase() {
+                layout.partial(typed).as_deref() == Some(text)
+            } else {
+                true
+            };
+        }
+        // 两码位置：枚举与输入段对得上的双拼键对（选定字母须相等、键码须同键），
+        // 任一对能拼出这个写法就算对上（零声母备选写法如 `ad` 也算）
+        let letters = |typed: char| -> Vec<char> {
+            if typed.is_ascii_lowercase() {
+                vec![typed]
+            } else {
+                ('a'..='z')
+                    .filter(|letter| self.keypad.code_of(*letter) == Some(typed))
+                    .collect()
+            }
+        };
+        let mut chars = span.chars();
+        let (Some(first_typed), Some(second_typed)) = (chars.next(), chars.next()) else {
+            return false;
+        };
+        letters(first_typed).iter().any(|first| {
+            letters(second_typed)
+                .iter()
+                .any(|second| layout.syllables(*first, *second).iter().any(|s| s == text))
+        })
+    }
+
+    /// 双拼时整段已选定成一个完整音节（如 pin 后的 `hao`）：自成一个位置，不按码查。
+    fn pinned_syllable(&self, span: &str) -> bool {
+        self.shuangpin.is_some()
+            && span.len() > 1
+            && span.bytes().all(|b| b.is_ascii_lowercase())
+            && parser::is_syllable(span)
     }
 
     /// 这段码（键码与已选定字母）对应的全部完整音节（不含未打完前缀与声母）。
@@ -65,17 +192,15 @@ impl CodeTable {
         if span.len() > 1 && interjection(span).is_some() {
             return vec![span.to_owned()];
         }
+        if self.pinned_syllable(span) {
+            return vec![span.to_owned()];
+        }
         let code = self.code(span);
-        let fits = |text: &str| {
-            span.bytes()
-                .zip(text.bytes())
-                .all(|(typed, letter)| !typed.is_ascii_lowercase() || typed == letter)
-        };
         self.syllables
             .get(&code)
             .into_iter()
             .flatten()
-            .filter(|text| fits(text))
+            .filter(|text| self.fits(span, text))
             .cloned()
             .collect()
     }
@@ -101,26 +226,31 @@ impl CodeTable {
                 pinned,
             });
         }
+        if self.pinned_syllable(span) {
+            return Some(Position {
+                start,
+                len: span.len(),
+                alternatives: vec![span.to_owned()],
+                complete: true,
+                prefix: false,
+                pinned,
+            });
+        }
         let code = self.code(span);
-        let fits = |text: &str| {
-            span.bytes()
-                .zip(text.bytes())
-                .all(|(typed, letter)| !typed.is_ascii_lowercase() || typed == letter)
-        };
         let complete: Vec<&str> = self
             .syllables
             .get(&code)
             .into_iter()
             .flatten()
             .map(String::as_str)
-            .filter(|text| fits(text))
+            .filter(|text| self.fits(span, text))
             .collect();
         let alternatives: Vec<String> = if last {
             self.prefixes
                 .get(&code)
                 .into_iter()
                 .flatten()
-                .filter(|text| fits(text))
+                .filter(|text| self.fits(span, text))
                 .cloned()
                 .collect()
         } else if !complete.is_empty() {
@@ -130,8 +260,8 @@ impl CodeTable {
                 .get(&code)
                 .into_iter()
                 .flatten()
-                .filter(|text| fits(text))
-                .map(|text| (*text).to_owned())
+                .filter(|text| self.fits(span, text))
+                .cloned()
                 .collect()
         };
         if alternatives.is_empty() {
@@ -157,16 +287,14 @@ impl CodeTable {
                 continue;
             }
             let code = self.code(span);
-            let fits = |text: &str| {
-                span.bytes()
-                    .zip(text.bytes())
-                    .all(|(typed, letter)| !typed.is_ascii_lowercase() || typed == letter)
-            };
             let mut push = |text: &str| {
-                if fits(text) && !found.iter().any(|known| known == text) {
+                if self.fits(span, text) && !found.iter().any(|known| known == text) {
                     found.push(text.to_owned());
                 }
             };
+            if self.pinned_syllable(span) {
+                push(span);
+            }
             for text in self.syllables.get(&code).into_iter().flatten() {
                 push(text);
             }

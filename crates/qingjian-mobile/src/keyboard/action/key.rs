@@ -193,7 +193,10 @@ impl MobileKeyboard {
             }
         };
         if let Some(ch) = single.filter(|c| c.is_ascii_lowercase()) {
-            if !matches!(self.mode, KeyboardMode::NineKey | KeyboardMode::FourteenKey) {
+            if !matches!(
+                self.mode,
+                KeyboardMode::NineKey | KeyboardMode::FourteenKey | KeyboardMode::FourteenShuangpin
+            ) {
                 let upper = self.gesture.shift().is_upper();
                 if let Some(cmd) = self.session.push_letter(ch, upper) {
                     commands.push(cmd);

@@ -9,6 +9,7 @@ struct InputSettingsView: View {
         ("FOURTEEN_KEY", "14", "14 键"),
         ("NINE_KEY", "9", "九宫格"),
         ("SHUANGPIN", "双", "双拼"),
+        ("FOURTEEN_SHUANGPIN", "双", "双拼 14 键"),
         ("WUBI", "五", "五笔"),
         ("ZHUYIN", "ㄅ", "注音"),
     ]
@@ -56,7 +57,7 @@ struct InputSettingsView: View {
                     }
                 }
 
-                if SharedStore.keyboardLayout == "SHUANGPIN" {
+                if SharedStore.keyboardLayout == "SHUANGPIN" || SharedStore.keyboardLayout == "FOURTEEN_SHUANGPIN" {
                     Picker("双拼方案", selection: binding(get: { SharedStore.shuangpinScheme }, set: { SharedStore.shuangpinScheme = $0 })) {
                         ForEach(SharedStore.shuangpinSchemes, id: \.key) { s in
                             Text(s.name).tag(s.key)

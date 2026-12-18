@@ -118,7 +118,10 @@ impl Engine {
     /// 日志里必须能分辨这几种：形码那些行的「拼音」列其实是编码，回放要照着它装配引擎，
     /// 混输的行两边都要装配。形码键单独出现是「只用形码」，不是「全拼 + 形码」。
     pub(super) fn scheme_key(&self) -> String {
-        let phonetic = if self.zhuyin {
+        let phonetic = if let Some(layout) = &self.keypad_shuangpin {
+            // 十四键双拼（十四键小鹤）：与 26 键双拼分开记，回放要照着装配
+            format!("fourteen+{}", layout.key())
+        } else if self.zhuyin {
             "zhuyin".to_owned()
         } else {
             self.shuangpin

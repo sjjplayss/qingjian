@@ -20,6 +20,7 @@ mod emoji;
 mod english;
 mod follow_up;
 mod fourteen_key;
+mod fourteen_shuangpin;
 mod fuzzy;
 mod general;
 mod generated;

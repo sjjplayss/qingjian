@@ -129,7 +129,10 @@ impl InputSession {
                 code.to_ascii_lowercase().to_string(),
             ));
         }
-        if self.active_mode != KeyboardMode::FourteenKey {
+        if !matches!(
+            self.active_mode,
+            KeyboardMode::FourteenKey | KeyboardMode::FourteenShuangpin
+        ) {
             self.active_mode = KeyboardMode::FourteenKey;
             self.sync_scheme_to_engine();
         }
