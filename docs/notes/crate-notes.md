@@ -66,8 +66,11 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 **双拼与注音**
 
 - 双拼解码带当前模糊音规则；自定义双拼一键多韵、零声母重键展开时每个位置最多留 `MAX_PATHS` 条读法按分数比，主读法管拼音行。学习键一律经 `Engine::choice_input_key` 解码成全拼，
-  知意对齐（`choice_alignment_keys`）、评测归因（`diagnose_sentence`）也走解码后的全拼。`[general] shuangpin_full_pinyin` 开时走 `decode_mixed` 补全拼读法。
-- 双拼断尾纠错（`find_shuangpin_correction`）只在非法音节断尾或退化为纯声母时尝试，正常双拼不进这条路。
+  知意对齐（`choice_alignment_keys`）、评测归因（`diagnose_sentence`）也走解码后的全拼。`[general] shuangpin_full_pinyin` 开时走 `decode_mixed` 补全拼与交替混输读法；学习键、云联想、中英混输的比分与显示都用 `Engine::best_shuangpin_reading` 挑的那条（有完整读法只在完整的里挑，再比整句得分），不用纯双拼主读法，否则 `tongguo` 会按残读 `tuo'neng'gu'o…` 走。多读法与挑选结果按键串缓存在 `mixed_readings`，与 `span_cache` 一起清。
+- 双拼简拼与双拼+简拼混输（`engine/query/shuangpin_abbr.rs`）：纯简拼 `decode_initials` 经 `Layout::partial` 支持零声母首键（至少含一个声母键，排除纯元音 `ae`）；纯双拼断尾时默认走独立 `abbr_span_cache` 的字节偏移 DAG（只查非补充词库）补充高质量简拼/混拼兜底读法；`[general] shuangpin_abbreviation`（缺省关，#1324）开时即使纯双拼完整也产出简拼/混拼读法按省略代价竞争（2 键走 O(1) 纯简拼快速路径，首页先留头几个纯双拼单字再接高频简拼词；3 键以上走 DAG，落后最优路径过多的混拼读法直接剪枝）。
+- 双拼断尾纠错（`find_shuangpin_correction`）只在非法音节断尾或退化为纯声母时尝试；默认关闭「始终允许简拼」时仅纯简拼整词可与断尾纠错比分，混拼让位给 1 步换位/邻键纠错。
+- 双拼词图物理邻键容错（`Layout::typo_variants`、`expand_positions_masked`、`shuangpin_as_typed_and_alternate`）：2 音节以上完整双拼先跑低成本原样路径；原样不可信（如 `njhc → nan'hao`、`womg → wo'meng` 全散单字）时全位置展开物理邻键（含微软/搜狗/紫光 `; ↔ l/p`，替换 `5.0` nat / 换位 `4.5` nat）救回首位，上屏对齐（`align.rs`）优先吃满整音节且不写入全拼个人敲错表；原样就是单个流畅多字词（如 `nihv → 你会`）零开销跳过；原样为含单字/未知词缝隙的多词长句时仅在弱位展开邻键供第 2 位备选，且不挤掉次优精确整句。接了整句生成时纠错备选不进生成与词图的联合排序（生成器按敲的拼音打分，不知道它改过键），截完整句展示上限后放第 3 位。
+- 双拼全码反哺简拼（`abbreviation_key`、`mixed_abbr_choices`）：多音节双拼词上屏按各音节声母前缀记 `^<abbr>`（`zh`/`ch`/`sh` 保留两字母，其余取首字母，与全部双拼方案简拼解码串逐位一致，非翘舌词与全拼互通）；简拼排序时处于 `by_full_pinyin` 低层级，低于简拼直接选过的词，2 键码仍保纯双拼单字在前，退格撤回同步清掉。
 - 注音声调不进查询、只进排序：`zhuyin::tone` 按 `data/tones.tsv` 算声调代价，整句词图按 `TONE_PENALTY` 打折，格子缓存键带声调。纠错、英文尾段换过切分的不给声调。
   `Ctrl + 标点` 出全 / 半角标点（`punctuation_for`，#397），三端统一。
 
@@ -90,10 +93,10 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 自动上屏与顶字：纯形码用 `auto_commit` / `top`，混输单独用 `mixed_auto_commit` / `mixed_top`（缺省关）；五笔恰好 4 码才判唯一。`composing_code()` 只认纯形码，壳据此让标点先上屏高亮候选、空码时清掉编码。
 - 纯形码下拼音那套靠 `ModeKeys::LETTERLESS` 与 `active_correction` 返回 `None` 关掉；译词、生词、输入日志与学习照常。
 
-**辅码**（`engine/aux_code.rs`、`engine/query/direct_aux.rs`，设计见 `docs/design/aux-code.md`）
+**辅码**（`engine/aux_code.rs`、`engine/query/direct_aux/`，设计见 `docs/design/aux-code.md`）
 
 - 两种模式 `[general] aux_code_mode`：引导键（缺省）与双拼直接辅码（全拼自动回退引导键）。引导键模式的码段 `Engine.aux_code` 不进 `Composition`，
-  `[general] aux_code_keep_empty`（缺省开）决定删空后停在辅码态；直接辅码与聚拢键（`aux_code_gather_key`，缺省 `/`）留在 `Composition` 里，在音节-辅码 DAG 上联合求解，最优路径没用辅码边时回落普通双拼。
+  `[general] aux_code_keep_empty`（缺省开）决定删空后停在辅码态；直接辅码与聚拢键（`aux_code_gather_key`，缺省 `/`）留在 `Composition` 里，在音节-辅码 DAG 上联合求解（单条 3 键辅码边扣 `DIRECT_AUX_PENALTY`，多字词库词同时命中 ≥2 条未锁定辅码边经 `aux_word_relief` 只收 1 份代价；最优路径未用辅码边时回落普通双拼，若存在覆盖整段的直接辅码词库整词则不挤占首选地补到第 2 位；确定辅码切分后沿该音节 + 逐字辅码约束跑多前驱 N-best，接通选词模型字分布与辅码过滤后的 P2C 生成融合，选词重排仅比较吃满整段作用域的辅码候选）。
 - 截断到 `MAX_CANDIDATES` 之前先筛出命中码的候选（#1195）；`[general] aux_code_weighting`（缺省关）关着是过滤、开着是加权（不命中的接在后面，提示候选与补尾只在加权模式下走）。码段非空时跳过整句、英文、快捷、emoji、自定义短语与云联想。
 
 **拼音行**
@@ -111,6 +114,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   英文模式下也插（#763），但只插不含汉字的，否则中文短语会在英文模式按空格直接上屏。时间变量（#800、#1171）在插入时展开，`stored_text` 找回带变量的原文。
 - `custom_phrase::merge_replacements` 把平台给的「输入码 → 短语」表（macOS 系统文本替换）并进来，Core 不管数据从哪来。
 - v 模式的剪贴板参数只在 `shortcut/clipboard.rs` 一处改写（`[general] v_mode_clipboard_cb` 缺省关）；Windows 用 `arboard` 读系统剪贴板，不读青简剪贴板的历史库，macOS、Linux 还是 `NoClipboard`。
+- v 模式日期的农历（`shortcut/lunar.rs`，换算只走 `lunar-lite`）与年号（`shortcut/reign.rs`）按输入精度给，插在前三条公历写法之后。年号表是 qingjian-dicts 的 `reigns`（八列 TSV，`dicts.lock` 装成 `data/generated/reigns.tsv`），壳在启动时 `Engine::load_reigns` 读一次，不热加载；Android 还没接。
+  改元边界与「第几年」都按农历年月判；同一天几个年号时 `主线` 列为 1 的先列。
 - 数量上限：`[general] emoji` / `kaomoji` / `symbols`（各 0–3，缺省 3 / 1 / 1，旧配置 emoji 的布尔读成 3 / 0）。emoji 表、颜文字、符号与 `words.tsv` 都在 `crates/qingjian-core/data/`，编进程序。
 - 中西文自动空格（`[general] auto_space`，缺省关）：上文取最近一条没退格的上屏末字，还没上屏过时用组句首键读到的应用前文，不知道上文就不补；
   上屏译词与连续选英文词的词间空格不看这个开关。
@@ -484,7 +489,7 @@ PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
 - 配置热加载（`dispatch/reload`）的目录快照、解析与资源读取都在后台任务里，输入线程只非阻塞领结果，扫描卡住或失败时沿用旧配置：**文件系统的慢操作不能放回按键处理循环**。`preedit`、`input_log` 仍要重启。
   方案变化会静默取消所有上下文的未提交输入，无关设置不取消。
 - 线上类型在 `qingjian_platform::protocol::linux`，不在 Server crate 里：前端不能为了用协议类型拖进 Engine 的依赖树（与 Windows DLL 同一条理由）。Fcitx5 插件的协议版本写死在 `qingjian.cpp` 的 OpenSession，要与 `PROTOCOL_VERSION` 同步。
-- 插件只转换事件（Shift / Ctrl 本身报成 VK `0x10` / `0x11`），中英切换、候选点击、分页与失焦提交都由 Server 决定；单击切换键在按下时记进 `switch_tap`，中间按了别的键或失焦就作废。按需联想的组合键按字符匹配（`.` 的键码与 Delete 冲突）。
+- 插件只转换事件（Shift / Ctrl 本身报成 VK `0x10` / `0x11`），中英切换、候选点击、分页与失焦提交都由 Server 决定；单击切换键在按下时记进 `switch_tap`，中间按了别的键、切换键按下前已有带该修饰键状态的普通键按下（同批事件的异步调度可能让字母事件先到）或失焦都作废；普通键抬起不影响快速打字后的单击切换。按需联想的组合键按字符匹配（`.` 的键码与 Delete 冲突）。
 - 没声明 `KeyEventOrderFix` 的 D-Bus 客户端走同步的 `key/native`：GTK4 输入模块的 `ForwardKey` 回调不处理事件，不能先接受再回送。整次等待 200 ms，排队与重入不续期，超时清队列重新握手；未消费的原事件交还框架，不用文字提交模拟按键。
   真实 GTK3 / GTK4 回归：`QINGJIAN_WUBI_KEYS_TEST=1 QINGJIAN_GTK_VERSION=4.0 apps/linux/tests/wubi/session.sh fcitx5`。
 - 共用的 `ipc/connection.cpp` 记日志时 Fcitx5 用 `FCITX_WARN()`、Fcitx4 用 `FcitxLog(WARNING, ...)`；`FCITX_WARNING` 是旧版枚举值，不能当日志宏用。框架日志只记操作名、阶段、耗时、errno 这类白名单字段，不记按键、候选与上屏文本。

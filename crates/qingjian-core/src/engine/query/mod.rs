@@ -21,11 +21,13 @@ mod modes;
 mod nine_key;
 mod phonetic;
 mod result;
+mod shuangpin_abbr;
 mod snapshot;
 
 pub(in crate::engine) use converting::sentence_display_limit;
 pub(in crate::engine) use direct_aux::DirectAuxSnapshot;
 pub(in crate::engine) use nine_key::KeypadWordIndex;
+pub(in crate::engine) use shuangpin_abbr::shuangpin_abbr_reading_penalty;
 
 pub(crate) use english_mix::{EnglishHead, EnglishTail};
 pub use result::Query;
@@ -42,11 +44,11 @@ impl Engine {
         self.last_choice.set(None);
         self.last_choice_scores.borrow_mut().clear();
         self.corrected_alternates.borrow_mut().clear();
-        self.direct_aux_consumptions.borrow_mut().scope.clear();
-        self.direct_aux_consumptions
-            .borrow_mut()
-            .consumptions
-            .clear();
+        let mut direct_aux = self.direct_aux_consumptions.borrow_mut();
+        direct_aux.scope.clear();
+        direct_aux.consumptions.clear();
+        direct_aux.strict_choice_filter = false;
+        drop(direct_aux);
         self.forget_stale_compose();
         let mut query = if let Some((cached, corrected)) = self.take_choice_snapshot() {
             *self.corrected_alternates.borrow_mut() = corrected;

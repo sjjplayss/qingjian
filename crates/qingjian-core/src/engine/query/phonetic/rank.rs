@@ -28,6 +28,7 @@ impl Engine {
             mut scored,
             user_words,
             mixed_choices,
+            mixed_abbr_choices,
             whole,
             first,
             clean,
@@ -73,8 +74,10 @@ impl Engine {
         } else {
             Vec::new()
         };
-        let any_choice_possible =
-            !lifted.is_empty() || !mixed_choices.is_empty() || stream_has_choice;
+        let any_choice_possible = !lifted.is_empty()
+            || !mixed_choices.is_empty()
+            || !mixed_abbr_choices.is_empty()
+            || stream_has_choice;
         // 真在这串键下的选择排在前面；全拼选过按简拼记的、当作选过的用户词排在没选过的词前面、真选过的后面
         let choice = |item: &Scored<'_>| {
             if !any_choice_possible {
@@ -124,6 +127,14 @@ impl Engine {
             } else {
                 0
             }
+            .max(if parsed.mixed_readings {
+                mixed_abbr_choices
+                    .get(&(item.hit.text, item.hit.pinyin))
+                    .copied()
+                    .unwrap_or(0)
+            } else {
+                0
+            })
             .max(u32::from(user_word));
             chosen.saturating_mul(CHOICE_TIERS) + by_full_pinyin.min(CHOICE_TIERS - 1)
         };
@@ -221,6 +232,9 @@ impl Engine {
             |item| choice(item) > 0,
             near_typed,
         );
+        if self.shuangpin.is_some() && self.shuangpin_abbreviation && whole == first {
+            ranking::interleave_shuangpin_abbr_words(&mut scored, |item| choice(item) > 0);
+        }
         // 辅码态：词库候选逐个问「有没有以码段开头的码」，命中的按「完全匹配码 > 码长降序 >
         // 原词频序」排到前面（stable sort 保住 rank 排好的原序），无码的词与码段一个都没命中时
         // 的原候选在 `aux_code_weighting` 开启时一条不少地接在后面。

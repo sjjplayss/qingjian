@@ -37,6 +37,7 @@ mod polyphone;
 mod privacy;
 mod raw;
 mod reading;
+mod reign;
 mod retraction;
 mod shuangpin;
 mod single_chars;

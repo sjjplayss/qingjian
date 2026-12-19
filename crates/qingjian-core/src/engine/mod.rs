@@ -115,6 +115,9 @@ pub struct Engine {
     /// 剪贴板文本的来源；壳注入，Core 不碰系统接口。缺省什么也读不到。
     clipboard: std::sync::Arc<dyn crate::shortcut::clipboard::Source>,
 
+    /// 随包年号表（启动时由平台用 [`Self::load_reigns`] 读一次）。缺省为空。
+    reigns: Option<crate::shortcut::ReignTable>,
+
     /// 单打日历缩写时整组是否压到词前面（配置 `[general] calendar_shortcuts_first`，缺省不压）。
     calendar_group_first: bool,
     /// `u` 模式候选旁看不看那行笔顺 / 读音小字（配置 `[general] u_mode_stroke_hint`，缺省看）。
@@ -345,6 +348,12 @@ pub struct Engine {
     /// 整句转换的格子候选缓存：跨按键复用，学习数据一变就清（见 [`Self::forget_span_cache`]）。
     span_cache: std::cell::RefCell<sentence::SpanCache>,
 
+    /// 双拼简拼/混拼 DAG 专用的格子候选缓存（只查非补充词库与更紧上限，避免与主 [`Self::span_cache`] 混用污染）。
+    abbr_span_cache: std::cell::RefCell<sentence::SpanCache>,
+
+    /// 双拼多读法与最优读法，按键串缓存；整句得分跟着学习数据变，与 [`Self::span_cache`] 一起清。
+    mixed_readings: std::cell::RefCell<setup::mixed_cache::MixedReadings>,
+
     /// 短语级语言模型（知意的三元 n-gram）：选词重排里给整段候选打 ln P，没接时用二元模型逐词累加。
     phrase_model: Option<std::sync::Arc<dyn sentence::PhraseModel>>,
 
@@ -381,6 +390,9 @@ pub struct Engine {
 
     /// 双拼方案下同时接受全拼（以及同一输入里两种打法的混用），见 [`crate::shuangpin`] 的混输一节。
     shuangpin_full_pinyin: bool,
+
+    /// 双拼方案下始终允许简拼（#1324）：即使输入能完整解成双拼，也让单键声母/零声母简拼与完整双拼混合切分并参与竞争。
+    shuangpin_abbreviation: bool,
 
     /// 注音模式开关，開著時緩衝區裡是注音大千鍵位，查詞前先解成拼音（見 [`crate::zhuyin`]）。
     zhuyin: bool,
@@ -641,6 +653,7 @@ impl Engine {
             aux_weighting: false,
             v_clipboard_cb: false,
             clipboard: std::sync::Arc::new(crate::shortcut::clipboard::NoClipboard),
+            reigns: None,
             calendar_group_first: false,
             learner: learning::MutedLearner::new(Box::new(NoLearner)),
             composition: Composition::default(),
@@ -681,6 +694,8 @@ impl Engine {
             neural_context: RESCORE_CONTEXT_CHARS,
             correction_cache: std::cell::RefCell::new(None),
             span_cache: std::cell::RefCell::new(sentence::SpanCache::default()),
+            abbr_span_cache: std::cell::RefCell::new(sentence::SpanCache::default()),
+            mixed_readings: std::cell::RefCell::default(),
             phrase_model: None,
             recent_commits: Vec::new(),
             recent_picks: choice::RecentPicks::default(),
@@ -724,6 +739,7 @@ impl Engine {
             shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
             shuangpin_full_pinyin: false,
+            shuangpin_abbreviation: false,
             zhuyin: false,
             nine_key: false,
             keypad: Keypad::Nine,
