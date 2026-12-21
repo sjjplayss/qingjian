@@ -1,9 +1,9 @@
 use qingjian_core::TraditionalVariant;
-use qingjian_platform::protocol::KeyModifiers;
+use qingjian_platform::protocol::{CandidateSkin, KeyModifiers};
 use qingjian_platform::{
     Appearance, AppsConfig, CandidateRenderer, CommitKeys, Config, FontSize, HighlightKeys,
-    KeyCombo, KeyHintMode, LayoutMode, LogLevel, NumpadDigit, PAGE_KEY_OPTIONS, PageKeys,
-    PreeditMode, QuickSelectKeys, Scheme, ShortcutConfig, SwitchKeys, ThirdInputMethod,
+    KeyCombo, KeyHintMode, LayoutMode, LogLevel, NumpadDigit, PageKeys, PreeditMode,
+    QuickSelectKeys, Scheme, SwitchKeys, ThirdInputMethod,
 };
 
 use super::RenderSettings;
@@ -59,6 +59,9 @@ pub struct RouterConfig {
 
     /// 竖排窗口在光标上方时倒着排（`[general] vertical_reverse_above`）。
     pub reverse_above: bool,
+
+    /// 主题派生的 TSF 进程内候选窗外观；`renderer = "system"` 时为 `None`。
+    pub candidate_skin: Option<CandidateSkin>,
 
     /// 开启译文显示时横排固定预留译文行高度（`!config.general.learning_language_off()`）。
     pub keep_annotation_line: bool,
@@ -226,6 +229,17 @@ impl RouterConfig {
         self.layout == LayoutMode::Horizontal && self.highlight_keys == HighlightKeys::LeftRight
     }
 
+    /// 按当前渲染设置重算主题派生的回退外观（主题文件或渲染相关的配置改了之后调用）。
+    pub fn refresh_candidate_skin(&mut self) {
+        self.candidate_skin = crate::fallback_skin::resolve(
+            self.renderer,
+            &self.theme,
+            &self.font,
+            self.font_sizes,
+            self.candidate_weight,
+        );
+    }
+
     /// 交给 UI 线程的画法。
     pub fn render_settings(&self) -> RenderSettings {
         RenderSettings {
@@ -244,7 +258,7 @@ impl RouterConfig {
 
 impl From<&Config> for RouterConfig {
     fn from(config: &Config) -> Self {
-        Self {
+        let mut router = Self {
             page_size: config.general.page_size(),
             cloud_slots: config.predict.slots,
             cloud_enabled: config.predict.enabled,
@@ -264,6 +278,7 @@ impl From<&Config> for RouterConfig {
             candidate_weight: config.general.candidate_font_weight(),
             animations: config.general.animations,
             reverse_above: config.general.vertical_reverse_above,
+            candidate_skin: None,
             keep_annotation_line: !config.general.learning_language_off(),
             themes_stamp: 0,
             preedit: config.general.preedit,
@@ -299,10 +314,10 @@ impl From<&Config> for RouterConfig {
                 .shortcut
                 .toggle_traditional
                 .filter(|key| *key != config.shortcut.translate_selection),
-            single_chars: single_chars_key(&config.shortcut),
-            next_word: next_word_key(&config.shortcut),
+            single_chars: config.shortcut.single_chars_key(),
+            next_word: config.shortcut.next_word_key(),
             syllable_jump: config.shortcut.syllable_jump,
-            pick_char: pick_char_key(config),
+            pick_char: config.shortcut.pick_char_key(config.general.page_keys()),
             status_enabled: config.status_bar.enabled,
             status_pos: config.status_bar.x.zip(config.status_bar.y),
             status_size: config.status_bar.size.clamp(60, 150),
@@ -320,7 +335,9 @@ impl From<&Config> for RouterConfig {
                 config.general.key_hint_size.clamp(60, 150),
             ),
             log_level: config.general.log_level,
-        }
+        };
+        router.refresh_candidate_skin();
+        router
     }
 }
 
@@ -328,53 +345,4 @@ impl Default for RouterConfig {
     fn default() -> Self {
         Self::from(&Config::default())
     }
-}
-
-/// 组句里才拿走的组合键（单字模式、按词跳）的有效值：和别的组合键（翻译、AI、剪贴板、简繁、全半角）撞了，
-/// 或是「译词修饰键 + 数字」时不用，让那一项照旧——手改配置文件才会撞，设置程序录的时候就不让撞。
-fn composing_key(shortcut: &ShortcutConfig, combo: Option<KeyCombo>) -> Option<KeyCombo> {
-    let combo = combo?;
-    let others = [
-        Some(shortcut.translate_selection),
-        Some(shortcut.translate_panel),
-        Some(shortcut.predict),
-        Some(shortcut.clipboard),
-        shortcut.toggle_traditional,
-        shortcut.toggle_punctuation,
-    ];
-    let (first, second) = shortcut.translation_keys();
-    let translation =
-        combo.key.is_ascii_digit() && (combo.modifiers == first || combo.modifiers == second);
-    (!translation && !others.contains(&Some(combo))).then_some(combo)
-}
-
-/// 单字模式的有效组合键，见 [`composing_key`]。
-fn single_chars_key(shortcut: &ShortcutConfig) -> Option<KeyCombo> {
-    composing_key(shortcut, shortcut.single_chars)
-}
-
-/// 按词跳的有效组合键，见 [`composing_key`]；和单字模式撞了时让给单字模式。
-fn next_word_key(shortcut: &ShortcutConfig) -> Option<KeyCombo> {
-    composing_key(shortcut, shortcut.next_word)
-        .filter(|combo| shortcut.single_chars != Some(*combo))
-}
-
-/// 以词定字的有效组合键：在 [`composing_key`] 之上再让开单字模式、按词跳与**所有翻页键**。
-///
-/// 缺省翻页键是 `[` `]`；用户自己换了哪一组（`extra_page_keys` 里开了哪些），
-/// 这个快捷键就都不能再用那一组里的字符。
-fn pick_char_key(config: &Config) -> Option<KeyCombo> {
-    let shortcut = &config.shortcut;
-    let (previous, next) = config.general.page_keys();
-    let extra_page_chars: Vec<char> = PAGE_KEY_OPTIONS
-        .iter()
-        .filter(|pair| shortcut.extra_page_keys.contains(pair))
-        .flat_map(|pair| pair.chars())
-        .collect();
-    composing_key(shortcut, shortcut.pick_char)
-        .filter(|combo| shortcut.single_chars != Some(*combo))
-        .filter(|combo| shortcut.next_word != Some(*combo))
-        .filter(|combo| {
-            combo.key != previous && combo.key != next && !extra_page_chars.contains(&combo.key)
-        })
 }

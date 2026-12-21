@@ -23,6 +23,10 @@ pub struct RouterConfig {
     /// 组句中按需调用 AI 的组合键（`[shortcut] predict`）。
     pub predict: KeyCombo,
 
+    /// 以词定字的快捷键（`[shortcut] pick_char`）：取高亮候选的第一个字，带 Shift 取最后一个字。
+    /// 缺省关；撞了组合键、或那个键是翻页键时不用。
+    pub pick_char: Option<KeyCombo>,
+
     /// 组句时上屏高亮候选与原样上屏字母的键（`[shortcut] commit_candidate` / `commit_raw`）。
     pub commit_keys: CommitKeys,
 
@@ -112,6 +116,7 @@ impl From<&Config> for RouterConfig {
             },
             cloud_enabled: config.predict.enabled,
             predict: config.shortcut.predict,
+            pick_char: config.shortcut.pick_char_key(config.general.page_keys()),
             commit_keys: config.shortcut.commit_keys(),
             quick_select: config.shortcut.quick_select_keys(),
             separator_key: config.shortcut.separator_key(),
