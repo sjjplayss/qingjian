@@ -20,6 +20,7 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 
 - 保存后一秒内生效，不用重新切换输入法。Linux 上 `[general]` 的 `preedit` 与 `input_log` 例外，改完要重启青简。
 - 写错时沿用上一份可用的设置，输入法不退出；macOS 的输入法菜单会多一条灰色的错误说明，按说明改回并保存即可。
+- 自定义短语存在同一文件夹的 `custom-phrases.tsv` 里；写在配置文件里的 `[[custom_phrases]]` 读到后会挪过去。
 - 某一条自定义短语写错（权重不在 1–999、内容不是文字、与前面的条目同码同内容等）只跳过那一条，其余照常生效，运行日志里记下是第几条、错在哪；在设置窗口里保存短语时，跳过的条目原样留在文件里。
 - 一个分节（如 `[general]`）只写一次；要改的项写在已有的分节下面。
 
@@ -38,6 +39,8 @@ description: 青简的全部设置保存在一个文本配置文件里：位置�
 | `[general] aux_code_mode` | 输入 → 辅码模式 | `trigger`（引导键，缺省）或 `direct`（双拼万象式直接辅码；全拼自动回退引导键） |
 | `[general] aux_code_gather_key` | 输入 → 聚拢键 | 双拼直接辅码下 4 码后锁定「2+2」单字的键，缺省 `"/"` |
 | `[general] aux_code_keep_empty` | 输入 → 码删空后留在辅码 | `false` 为删空即退出 |
+| `[general] calendar_shortcuts` | 快捷键 → 日历快捷缩写 | `true`（缺省）/ `false`：`rq`、`sj`、`xq`、`jq`、`jr` 出不出日期、时间、星期、节气、节日 |
+| `[shortcut] expression`、`question` | 快捷键 → 表达式、问字 | `"v"`、`"u"`、`"i"`，不能相同；`""` 为关闭 |
 | `[general] v_mode_clipboard_cb` | 快捷键 → v 模式用系统剪贴板作参数 | `true` / `false`，缺省 `false`：打开后 `vstat;cb`、`vcol;cb`、`vtrans;sort;cb` 里的 `cb` 换成系统剪贴板当前文本（换行、空格、分号、逗号、制表符都当参数分隔）；关着时 `cb` 只是普通参数 |
 | `[general] aux_code_weighting` | 输入 → 码段只调顺序，不筛候选 | `false`（缺省）：码段是过滤器，对不上码的词不出；`true`：码段只调顺序，对不上的词排到后面，一个都对不上时按音节拼出提示词 |
 | `[general] traditional_variant` | 候选 → 输出字形 | `off`、`taiwan`、`hongkong`、`standard`；0.2.1 及以前的 `traditional = true` 按 `taiwan` 读 |

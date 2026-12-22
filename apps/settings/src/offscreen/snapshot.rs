@@ -23,9 +23,23 @@ pub fn run(config: Option<&Path>, directory: &Path) -> Result<(), Box<dyn std::e
     match config.filter(|path| path.exists()) {
         Some(path) => {
             std::fs::copy(path, &copy)?;
+            for extra in [
+                qingjian_platform::CUSTOM_PHRASES_FILE,
+                qingjian_platform::CHINESE_GLOSS_FILE,
+            ] {
+                let src = path.with_file_name(extra);
+                let dst = directory.join(extra);
+                if src.exists() {
+                    let _ = std::fs::copy(src, dst);
+                } else {
+                    let _ = std::fs::remove_file(dst);
+                }
+            }
         }
         None => {
             let _ = std::fs::remove_file(&copy);
+            let _ = std::fs::remove_file(directory.join(qingjian_platform::CUSTOM_PHRASES_FILE));
+            let _ = std::fs::remove_file(directory.join(qingjian_platform::CHINESE_GLOSS_FILE));
         }
     }
     let settings = Settings::load(copy);
@@ -105,6 +119,17 @@ pub fn run(config: Option<&Path>, directory: &Path) -> Result<(), Box<dyn std::e
         "长短语：按框宽折行，超过 12 行时露出光标那几行",
     )?;
     click(&mut runner, Key::ROOT.child("phrase-cancel"))?;
+
+    click(
+        &mut runner,
+        Key::ROOT.child("nav").child(PageId::Candidates),
+    )?;
+    click(&mut runner, Key::ROOT.child("manage-chinese-gloss"))?;
+    shot(&mut runner, "候选：中文词条释义管理视图")?;
+    click(&mut runner, Key::ROOT.child("add-chinese-gloss"))?;
+    shot(&mut runner, "中文词条释义：点「新增」弹出编辑卡片")?;
+    click(&mut runner, Key::ROOT.child("gloss-cancel"))?;
+    click(&mut runner, Key::ROOT.child("chinese-gloss-back"))?;
 
     click(&mut runner, Key::ROOT.child("nav").child(PageId::Advanced))?;
     click(&mut runner, Key::ROOT.child("clear-input-log"))?;

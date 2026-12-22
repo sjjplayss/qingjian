@@ -24,7 +24,14 @@ extension SharedStore {
 
     static var haptic: Bool {
         get { bool(forKey: hapticKey, defaultValue: true) }
-        set { defaults.set(newValue, forKey: hapticKey) }
+        set {
+            defaults.set(newValue, forKey: hapticKey)
+            if !newValue {
+                defaults.set(0, forKey: hapticLevelKey)
+            } else if defaults.object(forKey: hapticLevelKey) != nil && defaults.integer(forKey: hapticLevelKey) == 0 {
+                defaults.set(2, forKey: hapticLevelKey)
+            }
+        }
     }
 
     static var keyPopup: Bool {
@@ -42,9 +49,33 @@ extension SharedStore {
         set { defaults.set(newValue, forKey: keepChineseKey) }
     }
 
+    /// 面板常用手排布：`"STANDARD"` / `"LEFT_THUMB"` / `"RIGHT_THUMB"`；兼容老版本的 `leftThumbKey`。
+    static var arrangement: String {
+        get {
+            if let stored = defaults.string(forKey: arrangementKey),
+               stored == "STANDARD" || stored == "LEFT_THUMB" || stored == "RIGHT_THUMB" {
+                return stored
+            }
+            return defaults.bool(forKey: leftThumbKey) ? "LEFT_THUMB" : "STANDARD"
+        }
+        set {
+            let normalized = (newValue == "LEFT_THUMB" || newValue == "RIGHT_THUMB") ? newValue : "STANDARD"
+            defaults.set(normalized, forKey: arrangementKey)
+            defaults.set(normalized == "LEFT_THUMB", forKey: leftThumbKey)
+        }
+    }
+
+    static var thumbSideCode: UInt8 {
+        switch arrangement {
+        case "LEFT_THUMB": return 1
+        case "RIGHT_THUMB": return 2
+        default: return 0
+        }
+    }
+
     static var leftThumb: Bool {
-        get { defaults.bool(forKey: leftThumbKey) }
-        set { defaults.set(newValue, forKey: leftThumbKey) }
+        get { arrangement == "LEFT_THUMB" }
+        set { arrangement = newValue ? "LEFT_THUMB" : "STANDARD" }
     }
 
     static var toolbarCsv: String? {
@@ -71,6 +102,11 @@ extension SharedStore {
     static var flickSymbols: Bool {
         get { bool(forKey: flickSymbolsKey, defaultValue: true) }
         set { defaults.set(newValue, forKey: flickSymbolsKey) }
+    }
+
+    static var flickDownEdit: Bool {
+        get { bool(forKey: flickDownEditKey, defaultValue: false) }
+        set { defaults.set(newValue, forKey: flickDownEditKey) }
     }
 
     static var flickClear: Bool {
@@ -403,7 +439,7 @@ extension SharedStore {
         set {
             let clamped = max(0, min(3, newValue))
             defaults.set(clamped, forKey: hapticLevelKey)
-            haptic = clamped > 0
+            defaults.set(clamped > 0, forKey: hapticKey)
         }
     }
 

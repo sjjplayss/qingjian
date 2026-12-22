@@ -1,11 +1,15 @@
 //! 组句收尾与联想：补全、云联想轮询、撤销条、落定与重置会话。
 
 use crate::keyboard::MobileKeyboard;
+use crate::panel::ActivePanel;
 use crate::session::ShellCommand;
 
 impl MobileKeyboard {
     /// 非组句态按光标前文字刷新邮箱后缀或算式结果补全；有变化返回 true。
     pub fn complete(&mut self, before_cursor: &str) -> bool {
+        if self.top_bar.is_open() {
+            return false;
+        }
         if self.session.complete(before_cursor) {
             self.candidates_dirty = true;
             true
@@ -19,8 +23,16 @@ impl MobileKeyboard {
         self.session.prediction_active()
     }
 
-    /// 轮询云联想结果并插入候选条，有新候选返回 true。
+    /// 轮询云联想结果并插入候选条（在本地首选之后；手指按在候选条上、滚动过或展开候选时丢弃这次结果，issue #1330），有新候选返回 true。
     pub fn poll_prediction(&mut self) -> bool {
+        let strip_busy = self.gesture.has_strip_pointer()
+            || self.choice_popup.is_some()
+            || self.gesture.candidate_scroll_px() > 1.0
+            || matches!(self.panel, ActivePanel::CandidateGrid { .. });
+        if strip_busy {
+            self.session.discard_prediction();
+            return false;
+        }
         if self.session.poll_prediction() {
             self.candidates_dirty = true;
             true
@@ -50,17 +62,20 @@ impl MobileKeyboard {
     }
 
     pub fn reset_session(&mut self) {
+        let _ = self.close_top_bar_inner(false);
         self.close_panel();
         self.choice_popup = None;
         self.fling = None;
         self.voice_hold_pointer = None;
         self.panel_repeat = None;
         self.emoji_long_press = None;
+        self.grid_candidate_long_press = None;
         self.clip_image_long_press = None;
         self.clip_preview_pointer = None;
         self.pieces_long_press = None;
         self.pieces_preview.clear();
         self.strip_button_pointer = None;
+        self.strip_press_candidate = None;
         self.preedit_drag = None;
         self.toolbar_drag = None;
         self.side_scroll_px = 0.0;

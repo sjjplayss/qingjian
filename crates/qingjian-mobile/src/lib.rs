@@ -18,6 +18,7 @@ mod panel;
 mod session;
 mod surface;
 mod theme;
+pub mod top_bar;
 
 #[cfg(test)]
 mod tests;
@@ -29,7 +30,7 @@ pub use gesture::{GestureConfig, ShiftState, TouchOutcome};
 pub use keyboard::MobileKeyboard;
 pub use layout::{
     CandidateSlot, KeyAction, KeySlot, KeyStyle, KeyboardLayout, KeyboardMode, LayoutSpec,
-    STRIP_HEIGHT_PT, SideSlot, SurfaceMetrics,
+    STRIP_HEIGHT_PT, SideSlot, SurfaceMetrics, ThumbSide,
 };
 pub use panel::{ActivePanel, CatalogKind, QuickToggles, ToolbarAction, ToolbarTool};
 pub use session::{
@@ -38,3 +39,6 @@ pub use session::{
 };
 pub use surface::{KeyboardSurface, SurfaceFrame};
 pub use theme::MobilePalette;
+pub use top_bar::{
+    CLIP_EDITOR_HEIGHT_PT, PHRASE_EDITOR_HEIGHT_PT, TRANSLATE_BAR_HEIGHT_PT, TopBar,
+};

@@ -90,8 +90,14 @@ pub fn panel_accessibility_nodes(
             for (label, rect) in ["返回", "删除", "重输"].into_iter().zip(side) {
                 push(label, AccessibilityRole::Button, rect, false);
             }
-            let header_h = layout.strip_height_px;
-            let body_w = (layout.width_px as f32 - CANDIDATE_SIDE_PT * layout.scale).max(1.0);
+            let header_bottom = layout.strip_bottom_px();
+            let side_w = CANDIDATE_SIDE_PT * layout.scale;
+            let body_x = if layout.thumb_side == crate::layout::ThumbSide::Left {
+                side_w
+            } else {
+                0.0
+            };
+            let body_w = (layout.width_px as f32 - side_w).max(1.0);
             let body_bottom = layout.height_px as f32;
             let (cells, _) = layout_candidate_cells(
                 candidates,
@@ -102,12 +108,12 @@ pub fn panel_accessibility_nodes(
                 palette,
             );
             for (idx, (cand, rect)) in candidates.iter().zip(cells).enumerate() {
-                let top = header_h + rect.y - *scroll_y;
+                let top = header_bottom + rect.y - *scroll_y;
                 let bottom = top + rect.h;
-                if bottom <= header_h || top >= body_bottom {
+                if bottom <= header_bottom || top >= body_bottom {
                     continue;
                 }
-                let vis_top = top.max(header_h);
+                let vis_top = top.max(header_bottom);
                 let vis_bottom = bottom.min(body_bottom);
                 if vis_bottom <= vis_top {
                     continue;
@@ -121,7 +127,7 @@ pub fn panel_accessibility_nodes(
                     &label,
                     AccessibilityRole::Candidate,
                     PanelRect {
-                        x: rect.x,
+                        x: body_x + rect.x,
                         y: vis_top,
                         w: rect.w,
                         h: vis_bottom - vis_top,
@@ -152,7 +158,7 @@ pub fn panel_accessibility_nodes(
                 push("颜文字", AccessibilityRole::Button, top_tabs[1], on_kaomoji);
                 push("删除", AccessibilityRole::Button, geom.bottom_key, false);
             } else {
-                if let Some(back) = geom.left_back {
+                if let Some(back) = geom.column_back {
                     push("返回", AccessibilityRole::Button, back, false);
                 } else {
                     push(
@@ -162,8 +168,8 @@ pub fn panel_accessibility_nodes(
                         false,
                     );
                 }
-                let side_slots = catalog_side_rects(geom.side, geom.left_column);
-                if geom.left_column {
+                let side_slots = catalog_side_rects(geom.side, geom.side_column);
+                if geom.side_column {
                     push("删除", AccessibilityRole::Button, side_slots[0], false);
                     push("锁定", AccessibilityRole::Button, side_slots[1], *locked);
                 } else {

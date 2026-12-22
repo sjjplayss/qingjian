@@ -422,6 +422,7 @@ impl Learner for WordLearner {
         Forgotten {
             user_word: self.words.len() < before,
             learning: true,
+            cloud_blocked: false,
         }
     }
 

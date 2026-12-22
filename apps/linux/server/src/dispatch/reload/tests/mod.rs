@@ -167,6 +167,7 @@ fn cloud_disable_clears_suspended_candidates_and_translation_review() {
         reading: None,
         translation: None,
         aux_code: None,
+        comment: None,
     };
     let composed = || {
         let mut layout = CandidateLayout::new(vec![local.clone()], 5, 1);
@@ -175,8 +176,6 @@ fn cloud_disable_clears_suspended_candidates_and_translation_review() {
         cloud.kind = CandidateKind::Cloud;
         layout.set_cloud(vec![cloud]);
         Some(Composed::Candidates {
-            preedit: Vec::new(),
-            cursor: 0,
             layout,
             spelling: Default::default(),
             manual_sequence: None,

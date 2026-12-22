@@ -311,6 +311,375 @@ fn long_press_choice_popup_nine_key_letter_and_vertical_language() {
 }
 
 #[test]
+fn fourteen_key_long_press_upper_and_non_ms_shuangpin_semicolon_hint() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+
+    // 1) 14 键长按遵守 long_press_upper 开关（#990 ②）
+    kb.set_mode(KeyboardMode::FourteenKey);
+    let (px, py) = find_key_center(&kb, |a| matches!(a, KeyAction::PairKey { code: 'Q', .. }));
+    let mut cfg = kb.gesture_config();
+    cfg.long_press_upper = true;
+    kb.set_gesture_config(cfg);
+    let _ = kb.on_touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Down,
+        x: px,
+        y: py,
+        time_ms: 100,
+    });
+    let _ = kb.on_tick(520);
+    let popup_upper = kb.choice_popup().expect("14 键长按应弹出候选气泡");
+    let hl_idx = popup_upper.highlighted.expect("应有默认高亮项");
+    assert_eq!(
+        popup_upper.items[hl_idx].title, "Q",
+        "开启长按出大写时 14 键默认应高亮大写字母 Q"
+    );
+    let up_upper = kb.on_touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Up,
+        x: px,
+        y: py,
+        time_ms: 560,
+    });
+    assert_eq!(
+        up_upper.commands,
+        vec![ShellCommand::CommitText("Q".to_owned())]
+    );
+
+    cfg.long_press_upper = false;
+    kb.set_gesture_config(cfg);
+    let _ = kb.on_touch(TouchEvent {
+        id: 2,
+        phase: TouchPhase::Down,
+        x: px,
+        y: py,
+        time_ms: 700,
+    });
+    let _ = kb.on_tick(1120);
+    let popup_hint = kb.choice_popup().expect("14 键长按气泡");
+    let hl_hint = popup_hint.highlighted.expect("默认高亮角标");
+    assert_eq!(
+        popup_hint.items[hl_hint].title, "1",
+        "关闭长按出大写时 14 键默认应高亮角标 1"
+    );
+    let _ = kb.on_touch(TouchEvent {
+        id: 2,
+        phase: TouchPhase::Cancel,
+        x: px,
+        y: py,
+        time_ms: 1150,
+    });
+
+    // 2) 微软以外用 `;` 的双拼方案，第二排 `;` 键带 `：` 上滑/长按角标（#990 ②）
+    let _ = kb.set_shuangpin("ziguang", false, true);
+    kb.set_mode(KeyboardMode::Shuangpin);
+    let semi_key = kb
+        .layout()
+        .keys
+        .iter()
+        .find(|k| matches!(k.action, KeyAction::Letter { ch: ';', .. }))
+        .expect("非微软双拼应保留 ; 键")
+        .clone();
+    assert_eq!(
+        semi_key.sub_label.as_deref(),
+        Some("："),
+        "非微软双拼 ; 键应提供 ： 角标"
+    );
+    let sx = semi_key.x + semi_key.width * 0.5;
+    let sy = semi_key.y + semi_key.height * 0.5;
+    let _ = kb.on_touch(TouchEvent {
+        id: 3,
+        phase: TouchPhase::Down,
+        x: sx,
+        y: sy,
+        time_ms: 1300,
+    });
+    let _ = kb.on_tick(1720);
+    let semi_popup = kb.choice_popup().expect("非微软双拼 ; 键长按应弹出气泡");
+    assert_eq!(
+        semi_popup
+            .items
+            .iter()
+            .map(|i| i.title.as_str())
+            .collect::<Vec<_>>(),
+        vec!["：", ";"]
+    );
+    let semi_up = kb.on_touch(TouchEvent {
+        id: 3,
+        phase: TouchPhase::Up,
+        x: sx,
+        y: sy,
+        time_ms: 1760,
+    });
+    assert_eq!(
+        semi_up.commands,
+        vec![ShellCommand::CommitText("：".to_owned())]
+    );
+}
+
+#[test]
+fn flick_down_zxcv_emits_edit_actions_and_respects_composing_toggle_and_swipe() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    let scale = kb.layout().scale;
+    let down_dy = 36.0 * scale;
+    assert!(!kb.gesture_config().flick_down_edit, "下滑快捷编辑缺省关");
+    let mut cfg = kb.gesture_config();
+    cfg.flick_down_edit = true;
+    kb.set_gesture_config(cfg);
+
+    // 1) 非组句时 z/x/c/v 下滑分别触发 全选 / 剪切 / 复制 / 粘贴（#948）
+    let cases = [
+        ('z', crate::EditAction::SelectAll, "全选"),
+        ('x', crate::EditAction::Cut, "剪切"),
+        ('c', crate::EditAction::Copy, "复制"),
+        ('v', crate::EditAction::Paste, "粘贴"),
+    ];
+    for (idx, (ch, expected, _label)) in cases.into_iter().enumerate() {
+        let (kx, ky) = find_key_center(
+            &kb,
+            |a| matches!(a, KeyAction::Letter { ch: c, .. } if *c == ch),
+        );
+        let id = 10 + idx as u64;
+        let t = 100 + idx as u64 * 100;
+        let _ = kb.on_touch(TouchEvent {
+            id,
+            phase: TouchPhase::Down,
+            x: kx,
+            y: ky,
+            time_ms: t,
+        });
+        let mv = kb.on_touch(TouchEvent {
+            id,
+            phase: TouchPhase::Move,
+            x: kx,
+            y: ky + down_dy,
+            time_ms: t + 20,
+        });
+        assert!(mv.needs_render, "{ch} 下滑进入快捷编辑应重画提示气泡");
+        let up = kb.on_touch(TouchEvent {
+            id,
+            phase: TouchPhase::Up,
+            x: kx,
+            y: ky + down_dy,
+            time_ms: t + 40,
+        });
+        assert_eq!(
+            up.commands,
+            vec![ShellCommand::Edit(expected)],
+            "非组句时 {ch} 下滑应发出 {expected:?}"
+        );
+    }
+
+    // 2) 下滑后缩回原键位应取消编辑手势，松手按正常输入 c 键
+    let (cx, cy) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'c', .. }));
+    let _ = kb.on_touch(TouchEvent {
+        id: 20,
+        phase: TouchPhase::Down,
+        x: cx,
+        y: cy,
+        time_ms: 600,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 20,
+        phase: TouchPhase::Move,
+        x: cx,
+        y: cy + down_dy,
+        time_ms: 620,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 20,
+        phase: TouchPhase::Move,
+        x: cx,
+        y: cy,
+        time_ms: 640,
+    });
+    let cancel_back = kb.on_touch(TouchEvent {
+        id: 20,
+        phase: TouchPhase::Up,
+        x: cx,
+        y: cy,
+        time_ms: 660,
+    });
+    assert!(
+        !cancel_back
+            .commands
+            .iter()
+            .any(|c| matches!(c, ShellCommand::Edit(_))),
+        "缩回原键位不应触发编辑命令: {:?}",
+        cancel_back.commands
+    );
+    assert_eq!(kb.session().preedit(), "c");
+
+    // 3) 正在组句中时（preedit = "c"）在 v 上下滑不得触发粘贴
+    let (vx, vy) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'v', .. }));
+    let _ = kb.on_touch(TouchEvent {
+        id: 21,
+        phase: TouchPhase::Down,
+        x: vx,
+        y: vy,
+        time_ms: 700,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 21,
+        phase: TouchPhase::Move,
+        x: vx,
+        y: vy + down_dy,
+        time_ms: 720,
+    });
+    let up_composing = kb.on_touch(TouchEvent {
+        id: 21,
+        phase: TouchPhase::Up,
+        x: vx,
+        y: vy + down_dy,
+        time_ms: 740,
+    });
+    assert!(
+        !up_composing
+            .commands
+            .iter()
+            .any(|c| matches!(c, ShellCommand::Edit(_))),
+        "组句中在 v 上下滑不得触发粘贴: {:?}",
+        up_composing.commands
+    );
+
+    // 清空组句，关闭 flick_down_edit 开关后下滑也不触发
+    kb.reset_session();
+    cfg.flick_down_edit = false;
+    kb.set_gesture_config(cfg);
+    let _ = kb.on_touch(TouchEvent {
+        id: 22,
+        phase: TouchPhase::Down,
+        x: vx,
+        y: vy,
+        time_ms: 800,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 22,
+        phase: TouchPhase::Move,
+        x: vx,
+        y: vy + down_dy,
+        time_ms: 820,
+    });
+    let up_disabled = kb.on_touch(TouchEvent {
+        id: 22,
+        phase: TouchPhase::Up,
+        x: vx,
+        y: vy + down_dy,
+        time_ms: 840,
+    });
+    assert!(
+        !up_disabled
+            .commands
+            .iter()
+            .any(|c| matches!(c, ShellCommand::Edit(_))),
+        "关闭 flick_down_edit 后下滑不得触发编辑: {:?}",
+        up_disabled.commands
+    );
+
+    // 4) 开启滑行输入时从 c 横向滑到 n 不得误触复制
+    kb.reset_session();
+    cfg.flick_down_edit = true;
+    cfg.swipe_input = true;
+    kb.set_gesture_config(cfg);
+    let (nx, ny) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'n', .. }));
+    let _ = kb.on_touch(TouchEvent {
+        id: 23,
+        phase: TouchPhase::Down,
+        x: cx,
+        y: cy,
+        time_ms: 900,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 23,
+        phase: TouchPhase::Move,
+        x: (cx + nx) * 0.5,
+        y: cy + 4.0 * scale,
+        time_ms: 920,
+    });
+    let _ = kb.on_touch(TouchEvent {
+        id: 23,
+        phase: TouchPhase::Move,
+        x: nx,
+        y: ny,
+        time_ms: 940,
+    });
+    let up_swipe = kb.on_touch(TouchEvent {
+        id: 23,
+        phase: TouchPhase::Up,
+        x: nx,
+        y: ny,
+        time_ms: 960,
+    });
+    assert!(
+        !up_swipe
+            .commands
+            .iter()
+            .any(|c| matches!(c, ShellCommand::Edit(_))),
+        "滑行输入横向划过 z/x/c/v 不得误触快捷编辑: {:?}",
+        up_swipe.commands
+    );
+}
+
+#[test]
+fn long_press_action_return_key_inserts_literal_newline_directly() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+    let (rx, ry) = find_key_center(&kb, |a| matches!(a, KeyAction::Return));
+
+    // 1) 普通换行键（无动作文案）长按不挂计时
+    let down_plain = kb.on_touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Down,
+        x: rx,
+        y: ry,
+        time_ms: 100,
+    });
+    assert!(down_plain.next_tick_ms.is_none());
+    let _ = kb.on_touch(TouchEvent {
+        id: 1,
+        phase: TouchPhase::Cancel,
+        x: rx,
+        y: ry,
+        time_ms: 120,
+    });
+
+    // 2) 回车键显示「发送」时，短按走发送动作，长按直接插入 '\n' 且不弹多余气泡，抬手不再触发发送
+    kb.set_return_label("发送");
+    let tap_cmds = tap_at(&mut kb, 2, rx, ry, 200);
+    assert_eq!(tap_cmds, vec![ShellCommand::InsertNewline]);
+
+    let down_send = kb.on_touch(TouchEvent {
+        id: 3,
+        phase: TouchPhase::Down,
+        x: rx,
+        y: ry,
+        time_ms: 300,
+    });
+    assert!(down_send.next_tick_ms.is_some());
+    let hold = kb.on_tick(700);
+    assert!(hold.haptic_hold && hold.needs_render);
+    assert!(
+        kb.choice_popup().is_none(),
+        "长按动作回车键应直接换行，不再弹单选气泡"
+    );
+    assert_eq!(
+        hold.commands,
+        vec![ShellCommand::CommitText("\n".to_owned())]
+    );
+    let up_after_hold = kb.on_touch(TouchEvent {
+        id: 3,
+        phase: TouchPhase::Up,
+        x: rx,
+        y: ry,
+        time_ms: 740,
+    });
+    assert!(
+        up_after_hold.commands.is_empty(),
+        "长按已换行后抬手不得再触发发送: {:?}",
+        up_after_hold.commands
+    );
+}
+
+#[test]
 fn nine_key_separator_pushes_apostrophe_and_qwerty_shift_becomes_separator_while_composing() {
     let mut kb = sample_keyboard(SurfaceMetrics::default());
 

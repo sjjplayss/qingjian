@@ -272,18 +272,27 @@ struct KeyboardSettingsView: View {
 
                 Toggle("按键气泡", isOn: binding(get: { SharedStore.keyPopup }, set: { SharedStore.keyPopup = $0 }))
 
-                Picker("布局", selection: binding(get: { SharedStore.leftThumb }, set: { SharedStore.leftThumb = $0 })) {
-                    Text("默认").tag(false)
-                    Text("左手便捷").tag(true)
+                Picker("常用手布局", selection: binding(get: { SharedStore.arrangement }, set: { SharedStore.arrangement = $0 })) {
+                    ForEach(SharedStore.arrangementOptions, id: \.key) { opt in
+                        Text(opt.name).tag(opt.key)
+                    }
                 }
             } header: {
                 Text("按键")
             } footer: {
-                Text("左手便捷：符号面板的分类竖排在左边、返回在左下角，左手大拇指够得着。")
+                Text("按常用手调整面板返回与符号分类位置：左手便捷放左侧，右手便捷镜像到右侧。")
             }
 
             Section {
                 Toggle("上滑输入角标", isOn: binding(get: { SharedStore.flickSymbols }, set: { SharedStore.flickSymbols = $0 }))
+                Toggle(isOn: binding(get: { SharedStore.flickDownEdit }, set: { SharedStore.flickDownEdit = $0 })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("下滑快捷编辑")
+                        Text("非组句时在 z / x / c / v 上往下划，快速执行全选、剪切、复制、粘贴")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryText)
+                    }
+                }
                 Toggle("长按出大写", isOn: binding(get: { SharedStore.longPressUpper }, set: { SharedStore.longPressUpper = $0 }))
                 Toggle("上划删除键清空", isOn: binding(get: { SharedStore.flickClear }, set: { SharedStore.flickClear = $0 }))
                 Toggle("下滑删除整行", isOn: binding(get: { SharedStore.flickDeleteLine }, set: { SharedStore.flickDeleteLine = $0 }))

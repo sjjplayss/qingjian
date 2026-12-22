@@ -140,7 +140,9 @@ extension SharedStore {
         case "traditional":
             traditional = truthy
         case "arrangement":
-            leftThumb = (value == "LEFT_THUMB")
+            if value == "STANDARD" || value == "LEFT_THUMB" || value == "RIGHT_THUMB" {
+                arrangement = value
+            }
         case "haptic":
             haptic = truthy
         case "key_popup":
@@ -166,6 +168,14 @@ extension SharedStore {
         case "language_partner":
             if !value.isEmpty {
                 languagePartner = value
+            }
+        case "translate_source":
+            if !value.isEmpty {
+                translateSourceLang = value
+            }
+        case "translate_target":
+            if !value.isEmpty {
+                translateTargetLang = value
             }
         default:
             break

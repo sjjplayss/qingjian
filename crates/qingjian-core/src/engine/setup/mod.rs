@@ -47,12 +47,30 @@ impl Engine {
             .collect();
     }
 
-    /// 原子更新自定义短语，非法规则保持旧值。
+    /// 原子更新自定义短语并同步重建 O(1) 输入码/文本索引，非法规则保持旧值。
     pub fn set_custom_phrases(&mut self, phrases: Vec<crate::CustomPhrase>) -> Result<(), String> {
         crate::custom_phrase::validate_phrases(&phrases)?;
+        let mut by_code: std::collections::HashMap<String, Vec<usize>> =
+            std::collections::HashMap::new();
+        let mut by_text: std::collections::HashMap<String, Vec<usize>> =
+            std::collections::HashMap::new();
+        for (index, phrase) in phrases.iter().enumerate() {
+            if !phrase.enabled {
+                continue;
+            }
+            by_code.entry(phrase.code.clone()).or_default().push(index);
+            by_text.entry(phrase.text.clone()).or_default().push(index);
+        }
         self.custom_phrases = phrases;
+        self.custom_phrases_by_code = by_code;
+        self.custom_phrases_by_text = by_text;
         self.invalidate_choice_snapshot();
         Ok(())
+    }
+
+    /// 替换中文词条释义表（独立于外语学习译文，给任意中文单字或短语展示释义）。
+    pub fn set_chinese_glossary(&mut self, glossary: crate::ChineseGlossary) {
+        self.chinese_glossary = glossary;
     }
 
     /// 设内置双拼方案，`None` 回到全拼。
@@ -144,6 +162,18 @@ impl Engine {
     /// 关着时与原来的筛选一致：码段对不上的词不出。
     pub fn set_aux_weighting(&mut self, on: bool) {
         self.aux_weighting = on;
+    }
+
+    /// 启用独立日历快捷缩写（`rq` / `sj` / `xq` / `jq` / `jr`，配置 `[general] calendar_shortcuts`，缺省开）。
+    /// 关掉后这些两字母缩写不再插入日期 / 节气 / 节日候选，`v` 模式与「日期 / 时间 / 星期」关键词扩展不受影响。
+    pub fn set_calendar_shortcuts(&mut self, on: bool) {
+        self.calendar_shortcuts = on;
+        self.invalidate_choice_snapshot();
+    }
+
+    /// 独立日历快捷缩写是否开启。
+    pub fn calendar_shortcuts(&self) -> bool {
+        self.calendar_shortcuts
     }
 
     /// 单打日历缩写时整组是否压到词前面（配置 `[general] calendar_shortcuts_first`，缺省不压）。
@@ -308,11 +338,12 @@ impl Engine {
         }
     }
 
-    /// 缓冲区为空时敲的大写字母该不该进表达式 / 问字模式：只在双拼或混输下、且是模式键的大写时。
+    /// 缓冲区为空时敲的大写字母该不该进表达式 / 问字模式：只在双拼或混输下、且是已启用模式键的大写时。
     /// 壳只在中文模式、Caps 灭时问。
     pub fn takes_mode_letter(&self, c: char) -> bool {
         let modes = self.modes();
-        (self.shuangpin.is_some() || self.mixed())
+        c != ModeKeys::DISABLED
+            && (self.shuangpin.is_some() || self.mixed())
             && !self.zhuyin
             && (c == modes.expression || c == modes.question)
     }
@@ -330,13 +361,16 @@ impl Engine {
     pub fn mode_hint(&self) -> Option<&'static str> {
         let scope = self.composition.scope();
         let expression = self.modes().expression;
-        if let Some(body) = scope.strip_prefix(expression) {
+        if expression != ModeKeys::DISABLED
+            && let Some(body) = scope.strip_prefix(expression)
+        {
             if body.is_empty() {
                 return Some("v：算式、中文数字与金额、日期、进制、位运算、统计");
             }
             return crate::shortcut::modes::hint(body);
         }
-        if scope == self.modes().question.to_string() {
+        let question = self.modes().question;
+        if question != ModeKeys::DISABLED && scope == question.to_string() {
             return Some("u：码点查字、笔画与部件拆字");
         }
         None

@@ -44,6 +44,9 @@ class KeyboardSettingsActivity : PageActivity() {
                     prefs.edit().putBoolean(Settings.KEY_POPUP, it).apply()
                 },
                 arrangementPicker(settings),
+                ui.toggle(R.string.enter_sends_message_title, R.string.enter_sends_message_note, settings.enterSendsMessage) {
+                    prefs.edit().putBoolean(Settings.KEY_ENTER_SENDS_MESSAGE, it).apply()
+                },
             ),
             ui.group(
                 R.string.section_gestures,
@@ -52,6 +55,9 @@ class KeyboardSettingsActivity : PageActivity() {
                 },
                 ui.toggle(R.string.flick_symbols_title, R.string.flick_symbols_note, settings.flickSymbols) {
                     prefs.edit().putBoolean(Settings.KEY_FLICK_SYMBOLS, it).apply()
+                },
+                ui.toggle(R.string.flick_down_edit_title, R.string.flick_down_edit_note, settings.flickDownEdit) {
+                    prefs.edit().putBoolean(Settings.KEY_FLICK_DOWN_EDIT, it).apply()
                 },
                 ui.toggle(R.string.long_press_upper_title, R.string.long_press_upper_note, settings.longPressUpper) {
                     prefs.edit().putBoolean(Settings.KEY_LONG_PRESS_UPPER, it).apply()
@@ -145,9 +151,13 @@ class KeyboardSettingsActivity : PageActivity() {
         }
     }
 
-    /** 符号面板的排法：默认一套不动，另一套改了几个键的位置（见 [Settings.Arrangement]），键盘功能面板里也能切。 */
+    /** 面板常用手排布：默认 / 左手便捷 / 右手便捷（见 [Settings.Arrangement]），键盘功能面板里也能切。 */
     private fun arrangementPicker(settings: Settings): View {
-        val names = listOf(R.string.arrangement_standard, R.string.arrangement_left_thumb).map(::getString)
+        val names = listOf(
+            R.string.arrangement_standard,
+            R.string.arrangement_left_thumb,
+            R.string.arrangement_right_thumb,
+        ).map(::getString)
         val selected = settings.arrangement.ordinal
         return ui.picker(R.string.arrangement_title, names[selected], names, selected, R.string.arrangement_note) {
             prefs.edit().putString(Settings.KEY_ARRANGEMENT, Settings.Arrangement.entries[it].name).apply()

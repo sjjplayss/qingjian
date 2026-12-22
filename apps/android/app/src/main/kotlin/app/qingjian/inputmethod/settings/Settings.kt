@@ -39,6 +39,8 @@ data class Settings(
     val swipeInput: Boolean,
     /** 在键上往上一划上屏键上角标的数字或符号（缺省开），不用长按出气泡。 */
     val flickSymbols: Boolean,
+    /** 非组句时在 z / x / c / v 上往下划，快速执行全选 / 剪切 / 复制 / 粘贴（缺省关，#948）。 */
+    val flickDownEdit: Boolean,
     /** 长按字母键不滑直接抬手出大写（缺省关，出角标符号）；气泡照样弹，滑着选不受影响。 */
     val longPressUpper: Boolean,
     /** 在删除键上往上一划清掉光标前的全部文字（缺省开），候选条上给「撤销」。 */
@@ -67,6 +69,8 @@ data class Settings(
     val spaceCursor: Boolean,
     /** 键位排法：缺省是 [Arrangement.STANDARD]，另一套挪动了几个键的位置，见 [Arrangement]。 */
     val arrangement: Arrangement,
+    /** 回车键发送消息（缺省关）：开着时在带 `IME_ACTION_SEND | IME_FLAG_NO_ENTER_ACTION` 的聊天多行框里显示「发送」并发送。 */
+    val enterSendsMessage: Boolean,
     /** 双拼方案（Core 的方案名，同 PC 的 `[general] shuangpin`），键盘选「双拼」时用。 */
     val shuangpinScheme: String,
     /** 双拼的 preedit 显示敲的键，不展开成全拼（同 PC 的 `shuangpin_raw_preedit`）。 */
@@ -110,10 +114,11 @@ data class Settings(
     enum class Layout { QWERTY, NINE_KEY, FOURTEEN_KEY, ZHUYIN, SHUANGPIN, WUBI }
 
     /**
-     * 键位排法。改了按键位置的放进另一套，缺省那套一直不变（肌肉记忆）：
-     * [LEFT_THUMB] 让左手大拇指顺手：符号面板分类列放左边、「返回」在左下角。
+     * 面板与按键的常用手排布。缺省那套一直不变（肌肉记忆）：
+     * - [LEFT_THUMB] 让左手大拇指顺手：符号面板分类列与「返回」在左、展开候选侧栏在左。
+     * - [RIGHT_THUMB] 让右手大拇指顺手：面板顶栏「返回」镜像到右上、符号面板分类列与「返回」在右。
      */
-    enum class Arrangement { STANDARD, LEFT_THUMB }
+    enum class Arrangement { STANDARD, LEFT_THUMB, RIGHT_THUMB }
 
     companion object {
         const val KEY_LAYOUT = "layout"
@@ -134,6 +139,7 @@ data class Settings(
         const val KEY_VOICE_HOLD_SPACE = "voice_hold_space"
         const val KEY_SWIPE_INPUT = "swipe_input"
         const val KEY_FLICK_SYMBOLS = "flick_symbols"
+        const val KEY_FLICK_DOWN_EDIT = "flick_down_edit"
         const val KEY_LONG_PRESS_UPPER = "long_press_upper"
         const val KEY_SPACE_CURSOR = "space_cursor"
         const val KEY_FLICK_CLEAR = "flick_clear"
@@ -142,6 +148,7 @@ data class Settings(
         const val KEY_FLICK_DELETE_BY_CHAR_CHINESE = "flick_delete_by_char_chinese"
         const val KEY_FLICK_DELETE_BY_CHAR_ENGLISH = "flick_delete_by_char_english"
         const val KEY_ARRANGEMENT = "arrangement"
+        const val KEY_ENTER_SENDS_MESSAGE = "enter_sends_message"
         const val KEY_SHUANGPIN = "shuangpin_scheme"
         const val KEY_SHUANGPIN_RAW = "shuangpin_raw_preedit"
         const val KEY_SHUANGPIN_HINTS = "shuangpin_hints"
@@ -224,6 +231,7 @@ data class Settings(
                 voiceHoldSpace = prefs.getBoolean(KEY_VOICE_HOLD_SPACE, true),
                 swipeInput = prefs.getBoolean(KEY_SWIPE_INPUT, false),
                 flickSymbols = prefs.getBoolean(KEY_FLICK_SYMBOLS, true),
+                flickDownEdit = prefs.getBoolean(KEY_FLICK_DOWN_EDIT, false),
                 longPressUpper = prefs.getBoolean(KEY_LONG_PRESS_UPPER, false),
                 flickClear = prefs.getBoolean(KEY_FLICK_CLEAR, true),
                 flickDeleteLine = prefs.getBoolean(KEY_FLICK_DELETE_LINE, false),
@@ -233,6 +241,7 @@ data class Settings(
                 spaceCursor = prefs.getBoolean(KEY_SPACE_CURSOR, true),
                 arrangement = Arrangement.entries.firstOrNull { it.name == prefs.getString(KEY_ARRANGEMENT, null) }
                     ?: Arrangement.STANDARD,
+                enterSendsMessage = prefs.getBoolean(KEY_ENTER_SENDS_MESSAGE, false),
                 shuangpinScheme = prefs.getString(KEY_SHUANGPIN, null) ?: DEFAULT_SHUANGPIN,
                 shuangpinRawPreedit = prefs.getBoolean(KEY_SHUANGPIN_RAW, false),
                 shuangpinHints = prefs.getBoolean(KEY_SHUANGPIN_HINTS, true),

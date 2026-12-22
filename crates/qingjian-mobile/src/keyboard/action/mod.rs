@@ -8,7 +8,7 @@ use crate::gesture::GestureAction;
 use crate::keyboard::MobileKeyboard;
 use crate::keyboard::delete::press_deleted_tail;
 use crate::keyboard::fling::target::FlingTarget;
-use crate::layout::{KeyAction, KeyboardLayout};
+use crate::layout::{KeyAction, KeySlot, KeyboardLayout};
 use crate::panel::expand_button_rect;
 use crate::session::ShellCommand;
 
@@ -32,7 +32,28 @@ impl MobileKeyboard {
         match action {
             GestureAction::ShiftChanged => (true, false),
             GestureAction::SelectCandidate(index) => {
-                commands.extend(self.session.select_candidate(index));
+                let resolved = if let Some((_, down_idx, expected_word)) =
+                    self.strip_press_candidate.take()
+                    && down_idx == index
+                {
+                    match self.session.candidates().get(index) {
+                        Some(cand) if cand.word == expected_word => Some(index),
+                        _ => self
+                            .session
+                            .candidates()
+                            .iter()
+                            .position(|cand| cand.word == expected_word),
+                    }
+                } else {
+                    Some(index)
+                };
+                let Some(target) = resolved else {
+                    return (false, false);
+                };
+                if self.session.is_cloud_tap_guarded(target) {
+                    return (false, false);
+                }
+                commands.extend(self.session.select_candidate(target));
                 self.gesture.reset_candidate_scroll();
                 self.candidates_dirty = true;
                 (true, false)
@@ -112,6 +133,12 @@ impl MobileKeyboard {
                 self.gesture.reset_candidate_scroll();
                 self.candidates_dirty = true;
                 (true, false)
+            }
+            GestureAction::EditAction(action) => {
+                if !self.session.is_composing() {
+                    commands.push(ShellCommand::Edit(action));
+                }
+                (false, true)
             }
             GestureAction::BeginDeleteDrag => {
                 self.drag_deleted.clear();
@@ -230,6 +257,22 @@ impl MobileKeyboard {
                 down_x,
                 down_y,
             } => {
+                // 长按动作回车直接上屏换行并吃掉这一笔，抬手不再执行动作。Android 直接
+                // commitText "\n" 不经编辑器动作；iOS 的聊天应用会把插入的 "\n" 当发送，用 "\r"。
+                if !self.session.is_composing()
+                    && self
+                        .layout
+                        .keys
+                        .get(key_id)
+                        .is_some_and(KeySlot::is_action_return)
+                {
+                    let newline = if cfg!(target_os = "ios") { "\r" } else { "\n" };
+                    self.gesture.cancel_pointer(pointer_id);
+                    commands.push(ShellCommand::CommitText(newline.to_owned()));
+                    self.gesture.reset_candidate_scroll();
+                    self.candidates_dirty = true;
+                    return (true, true);
+                }
                 let opened = self.open_key_choice_popup(pointer_id, key_id, down_x, down_y);
                 (opened, opened)
             }

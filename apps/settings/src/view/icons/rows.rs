@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::page_id::PageId;
 
 /// （页，行标题的文案键，图标名）。文案带参数（`{key}`）的按参数前后的字比。
-const ROWS: [(PageId, &str, &str); 90] = [
+const ROWS: [(PageId, &str, &str); 91] = [
     (PageId::Input, "input.pinyin", "keyboard"),
     (PageId::Input, "input.zero_initial_abbreviation", "abc"),
     (PageId::Input, "input.hold_selections", "pages"),
@@ -28,6 +28,12 @@ const ROWS: [(PageId, &str, &str); 90] = [
         PageId::Candidates,
         "candidates.english_pronunciation",
         "speaker",
+    ),
+    (PageId::Candidates, "candidates.chinese_gloss", "doc"),
+    (
+        PageId::Candidates,
+        "candidates.chinese_gloss_clear_section",
+        "trash",
     ),
     (PageId::Candidates, "candidates.show_tones", "wave"),
     (PageId::Candidates, "candidates.emoji", "smile"),
@@ -61,6 +67,7 @@ const ROWS: [(PageId, &str, &str); 90] = [
     (PageId::Shortcuts, "shortcuts.expression", "calc"),
     (PageId::Shortcuts, "shortcuts.lookup", "search"),
     (PageId::Shortcuts, "shortcuts.question_lookup", "info"),
+    (PageId::Shortcuts, "shortcuts.calendar_shortcuts", "clock"),
     (PageId::Shortcuts, "shortcuts.calendar_first", "clock"),
     (PageId::Shortcuts, "shortcuts.v_clipboard_cb", "pages"),
     (PageId::Shortcuts, "shortcuts.extra_page_keys", "pages"),
@@ -87,8 +94,6 @@ const ROWS: [(PageId, &str, &str); 90] = [
     (PageId::Shortcuts, "shortcuts.select_second", "keyboard"),
     (PageId::Shortcuts, "shortcuts.select_third", "keyboard"),
     (PageId::Shortcuts, "shortcuts.separator", "keyboard"),
-    (PageId::Phrases, "phrases.new_phrase", "plus"),
-    (PageId::Phrases, "phrases.transfer", "download"),
     (PageId::Phrases, "phrases.system_replacements", "text"),
     (PageId::Cloud, "cloud.enabled", "cloud"),
     (PageId::Cloud, "cloud.base_url", "link"),

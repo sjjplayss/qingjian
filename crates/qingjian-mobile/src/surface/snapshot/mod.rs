@@ -242,7 +242,7 @@ pub(in crate::surface) fn panel_snapshot(
         voice_sig,
         primary_mode: frame.primary_mode,
         language: frame.language,
-        left_thumb: frame.layout.left_thumb,
+        thumb_side: frame.layout.thumb_side,
         palette: *frame.palette,
         width_px,
         height_px,
@@ -255,5 +255,12 @@ pub(in crate::surface) fn panel_snapshot(
             .map(|c| c.word.clone())
             .unwrap_or_default(),
         catalog_len: frame.catalog_items.len(),
+        top_bar: frame.top_bar.snapshot(
+            frame.preedit,
+            frame.preedit_cursor,
+            frame.palette,
+            width_px,
+            frame.layout.top_bar_height_px.round() as u32,
+        ),
     }
 }

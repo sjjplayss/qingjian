@@ -13,6 +13,7 @@ mod session;
 mod settings;
 mod side;
 mod strip;
+mod top_bar;
 mod touch;
 mod voice;
 
@@ -33,6 +34,7 @@ use crate::panel::{ActivePanel, ClipboardData, QuickToggles, ToolbarTool};
 use crate::session::{InputSession, assemble_mobile_engine};
 use crate::surface::KeyboardSurface;
 use crate::theme::MobilePalette;
+use crate::top_bar::TopBar;
 
 fn update_scroll_velocity(
     last_pos: &mut f32,
@@ -96,6 +98,12 @@ pub struct MobileKeyboard {
     /// 布局附加参数（回车文案、双拼方案与键帽提示开关）。
     layout_spec: LayoutSpec,
 
+    /// 宿主输入框设置的基准回车文案（顶栏覆盖回车文案并在收起后按此恢复）。
+    base_return_label: String,
+
+    /// 当前打开在键盘顶部的自绘浮条（常用语/剪贴板编辑条或快捷翻译条）。
+    top_bar: TopBar,
+
     /// 缓存的键盘像素布局。
     layout: KeyboardLayout,
 
@@ -119,6 +127,9 @@ pub struct MobileKeyboard {
 
     /// 工具栏 / 展开按钮按下追踪（防止按下就触发又重复在抬手触发）。
     strip_button_pointer: Option<u64>,
+
+    /// 候选条按下那一刻锁定的候选 `(pointer_id, index, word)`，防止按下到抬手间候选变动造成误选（issue #1330）。
+    strip_press_candidate: Option<(u64, usize, String)>,
 
     /// 拼音行拖动移光标状态 `(pointer_id, last_caret)`。
     preedit_drag: Option<(u64, Option<usize>)>,
@@ -173,6 +184,9 @@ pub struct MobileKeyboard {
 
     /// Emoji 面板长按待触发肤色气泡 `(pointer_id, emoji, down_x, down_y, down_ms)`。
     emoji_long_press: Option<(u64, String, f32, f32, u64)>,
+
+    /// 候选展开网格长按待触发候选菜单 `(pointer_id, candidate_index, down_x, down_y, down_ms)`（issue #1018）。
+    grid_candidate_long_press: Option<(u64, usize, f32, f32, u64)>,
 
     /// 面板内可连发按键（编辑板方向键/删键、目录面板删键）的长按连发状态。
     panel_repeat: Option<PanelRepeat>,
@@ -272,6 +286,8 @@ impl MobileKeyboard {
             mode,
             primary_mode: mode,
             layout_spec,
+            base_return_label: DEFAULT_RETURN_LABEL.to_owned(),
+            top_bar: TopBar::None,
             layout,
             candidate_slots: Vec::new(),
             candidates_dirty: true,
@@ -280,6 +296,7 @@ impl MobileKeyboard {
             clipboard_cache: ClipboardData::default(),
             panel_drag: None,
             strip_button_pointer: None,
+            strip_press_candidate: None,
             preedit_drag: None,
             choice_popup: None,
             toolbar_tools: ToolbarTool::DEFAULT.to_vec(),
@@ -298,6 +315,7 @@ impl MobileKeyboard {
             base_direct_input: false,
             voice_hold_pointer: None,
             emoji_long_press: None,
+            grid_candidate_long_press: None,
             panel_repeat: None,
             clip_image_long_press: None,
             clip_preview_pointer: None,
@@ -333,12 +351,27 @@ impl MobileKeyboard {
         &self.session
     }
 
-    /// 当前应同步到宿主 `setComposingText` 的组合预览串（拆词面板打开时返回当前选词预览，否则返回会话拼音串）。
+    #[cfg(test)]
+    pub(crate) fn session_mut(&mut self) -> &mut InputSession {
+        &mut self.session
+    }
+
+    /// 当前应同步到宿主 `setComposingText` / `setMarkedText` 的组合预览串：
+    /// - 常用语编辑条打开时恒为空（不碰外部输入框）；
+    /// - 快捷翻译条打开时返回当前实时译文；
+    /// - 拆词面板打开时返回当前选词预览；
+    /// - 其余情况返回会话拼音串。
     pub fn preedit(&self) -> &str {
-        if matches!(self.panel, ActivePanel::Pieces { .. }) {
-            &self.pieces_preview
-        } else {
-            self.session.preedit()
+        match &self.top_bar {
+            TopBar::PhraseEditor(_) => "",
+            TopBar::Translate(bar) => &bar.live_translation,
+            TopBar::None => {
+                if matches!(self.panel, ActivePanel::Pieces { .. }) {
+                    &self.pieces_preview
+                } else {
+                    self.session.preedit()
+                }
+            }
         }
     }
 

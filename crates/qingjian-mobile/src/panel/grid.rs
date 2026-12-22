@@ -1,6 +1,6 @@
 //! 候选展开网格：按字宽排格子、顶栏页签、右侧操作列，绘制与命中。
 
-use crate::layout::KeyboardLayout;
+use crate::layout::{KeyboardLayout, ThumbSide};
 use crate::panel::chrome::{fitted_style, text_style};
 use crate::panel::hit::PanelHit;
 use crate::panel::rect::PanelRect;
@@ -40,17 +40,26 @@ pub(in crate::panel) fn draw_candidate_grid(
     let ts = text_scale.clamp(0.75, 1.5);
     let w = layout.width_px as f32;
     let h = layout.height_px as f32;
+    let header_top = layout.strip_top_px();
     let header_h = layout.strip_height_px;
+    let header_bottom = layout.strip_bottom_px();
     let side_w = CANDIDATE_SIDE_PT * scale;
+    let left_side = layout.thumb_side == ThumbSide::Left;
+    let body_x = if left_side { side_w } else { 0.0 };
     let body_w = (w - side_w).max(1.0);
-    let body_h = (h - header_h).max(1.0);
+    let body_h = (h - header_bottom).max(1.0);
     let div_h = (0.7 * scale).max(1.0);
 
     // 顶栏（surface 底 + 拼音 + 全部/单字下划线页签 + 矢量 COLLAPSE + 底细线）
-    canvas.fill_rect(0.0, 0.0, w, header_h, palette.key);
+    canvas.fill_rect(0.0, header_top, w, header_h, palette.key);
     let [all_rect, single_rect, collapse_rect] = candidate_header_rects(layout);
-    let cy = header_h * 0.5;
-    let preedit_max = (all_rect.x - 16.0 * scale - 14.0 * scale).max(1.0);
+    let cy = header_top + header_h * 0.5;
+    let origin_x = if left_side {
+        collapse_rect.x + collapse_rect.w + 8.0 * scale
+    } else {
+        16.0 * scale
+    };
+    let preedit_max = (all_rect.x - origin_x - 14.0 * scale).max(1.0);
     let preedit_style = fitted_style(
         painter,
         preedit,
@@ -62,7 +71,6 @@ pub(in crate::panel) fn draw_candidate_grid(
         palette.text_gamma,
     );
     let psz = painter.measure(preedit, &preedit_style);
-    let origin_x = 16.0 * scale;
     let origin_y = cy - psz.height * 0.5;
     painter.draw(canvas, preedit, &preedit_style, origin_x, origin_y);
     let chars: Vec<char> = preedit.chars().collect();
@@ -114,7 +122,7 @@ pub(in crate::panel) fn draw_candidate_grid(
         if selected {
             canvas.fill_rect(
                 cx - 12.0 * scale,
-                header_h - 6.0 * scale,
+                header_bottom - 6.0 * scale,
                 24.0 * scale,
                 (1.5 * scale).max(1.0),
                 palette.brand,
@@ -130,7 +138,7 @@ pub(in crate::panel) fn draw_candidate_grid(
         26.0 * scale,
         palette.text,
     );
-    canvas.fill_rect(0.0, header_h - div_h, w, div_h, palette.faint);
+    canvas.fill_rect(0.0, header_bottom - div_h, w, div_h, palette.faint);
 
     // 候选主体（按行自适应宽度撑满，字号/云图标/行高随 text_scale 缩放，细线分格）
     let (cells, total_h) = layout_candidate_cells(candidates, body_w, scale, ts, painter, palette);
@@ -138,10 +146,11 @@ pub(in crate::panel) fn draw_candidate_grid(
     let cloud_icon_px = cloud_pt * scale;
     let cloud_gap_px = 4.0 * scale;
     let contact_mark_px = 11.0 * scale;
-    canvas.push_clip(0.0, header_h, body_w, body_h, 0.0);
+    canvas.push_clip(body_x, header_bottom, body_w, body_h, 0.0);
     for (idx, rect) in cells.iter().enumerate() {
-        let y = header_h + rect.y - scroll_y;
-        if y + rect.h < header_h || y > h {
+        let cell_x = body_x + rect.x;
+        let y = header_bottom + rect.y - scroll_y;
+        if y + rect.h < header_bottom || y > h {
             continue;
         }
         let cand = &candidates[idx];
@@ -169,7 +178,7 @@ pub(in crate::panel) fn draw_candidate_grid(
             palette.text_gamma,
         );
         let wsz = painter.measure(&cand.word, &wstyle);
-        let cx = rect.x + rect.w * 0.5;
+        let cx = cell_x + rect.w * 0.5;
         let cell_cy = y + rect.h * 0.5;
         let word_cx = cx + cloud_w * 0.5;
         let word_y = if cand.gloss.is_empty() {
@@ -198,7 +207,7 @@ pub(in crate::panel) fn draw_candidate_grid(
             draw_panel_icon(
                 canvas,
                 PanelIcon::User,
-                rect.x + rect.w - contact_mark_px * 0.75,
+                cell_x + rect.w - contact_mark_px * 0.75,
                 y + contact_mark_px * 0.85,
                 contact_mark_px,
                 palette.gloss,
@@ -231,7 +240,7 @@ pub(in crate::panel) fn draw_candidate_grid(
         }
         if rect.x + rect.w < body_w - 1.0 {
             canvas.fill_rect(
-                rect.x + rect.w - div_h,
+                cell_x + rect.w - div_h,
                 y + 14.0 * scale,
                 div_h,
                 (rect.h - 28.0 * scale).max(1.0),
@@ -239,13 +248,14 @@ pub(in crate::panel) fn draw_candidate_grid(
             );
         }
         if rect.x <= 0.5 {
-            canvas.fill_rect(0.0, y + rect.h - div_h, body_w, div_h, palette.faint);
+            canvas.fill_rect(body_x, y + rect.h - div_h, body_w, div_h, palette.faint);
         }
     }
     canvas.pop_clip();
 
-    // 右侧操作列：整块 functionalKey，平分 3 格（返回 / 矢量 Backspace / 重输），两道细横线
-    canvas.fill_rect(body_w, header_h, side_w, body_h, palette.function_key);
+    // 操作列：整块 functionalKey，平分 3 格（返回 / 矢量 Backspace / 重输），左手便捷时放左侧
+    let side_x = if left_side { 0.0 } else { body_w };
+    canvas.fill_rect(side_x, header_bottom, side_w, body_h, palette.function_key);
     let side_btns = candidate_side_rects(layout);
     let side_style = text_style(
         16.0,
@@ -328,9 +338,15 @@ pub(in crate::panel) fn hit_candidate_grid(
     if side[2].contains(px, py) {
         return Some(PanelHit::Clear);
     }
-    let header_h = layout.strip_height_px;
-    let body_w = (layout.width_px as f32 - CANDIDATE_SIDE_PT * layout.scale).max(1.0);
-    if py < header_h || px >= body_w {
+    let header_bottom = layout.strip_bottom_px();
+    let side_w = CANDIDATE_SIDE_PT * layout.scale;
+    let body_x = if layout.thumb_side == ThumbSide::Left {
+        side_w
+    } else {
+        0.0
+    };
+    let body_w = (layout.width_px as f32 - side_w).max(1.0);
+    if py < header_bottom || px < body_x || px >= body_x + body_w {
         return None;
     }
     let (cells, _) = layout_candidate_cells(
@@ -341,51 +357,81 @@ pub(in crate::panel) fn hit_candidate_grid(
         painter,
         palette,
     );
-    let content_y = py - header_h + scroll_y;
+    let content_x = px - body_x;
+    let content_y = py - header_bottom + scroll_y;
     cells
         .iter()
         .enumerate()
-        .find(|(_, r)| r.contains(px, content_y))
+        .find(|(_, r)| r.contains(content_x, content_y))
         .map(|(idx, _)| PanelHit::SelectCandidate(idx))
 }
 
 pub(in crate::panel) fn candidate_header_rects(layout: &KeyboardLayout) -> [PanelRect; 3] {
     let scale = layout.scale;
     let w = layout.width_px as f32;
+    let y = layout.strip_top_px();
     let h = layout.strip_height_px;
     let collapse_w = CANDIDATE_COLLAPSE_PT * scale;
     let tab_w = CANDIDATE_TAB_PT * scale;
-    let tabs_right = (w - collapse_w).max(0.0);
-    [
-        PanelRect {
-            x: (tabs_right - tab_w * 2.0).max(0.0),
-            y: 0.0,
-            w: tab_w,
-            h,
-        },
-        PanelRect {
-            x: (tabs_right - tab_w).max(0.0),
-            y: 0.0,
-            w: tab_w,
-            h,
-        },
-        PanelRect {
-            x: tabs_right,
-            y: 0.0,
-            w: collapse_w,
-            h,
-        },
-    ]
+    if layout.thumb_side == ThumbSide::Left {
+        let tabs_right = w;
+        [
+            PanelRect {
+                x: (tabs_right - tab_w * 2.0).max(collapse_w),
+                y,
+                w: tab_w,
+                h,
+            },
+            PanelRect {
+                x: (tabs_right - tab_w).max(collapse_w),
+                y,
+                w: tab_w,
+                h,
+            },
+            PanelRect {
+                x: 0.0,
+                y,
+                w: collapse_w,
+                h,
+            },
+        ]
+    } else {
+        let tabs_right = (w - collapse_w).max(0.0);
+        [
+            PanelRect {
+                x: (tabs_right - tab_w * 2.0).max(0.0),
+                y,
+                w: tab_w,
+                h,
+            },
+            PanelRect {
+                x: (tabs_right - tab_w).max(0.0),
+                y,
+                w: tab_w,
+                h,
+            },
+            PanelRect {
+                x: tabs_right,
+                y,
+                w: collapse_w,
+                h,
+            },
+        ]
+    }
 }
 
 pub(in crate::panel) fn candidate_side_rects(layout: &KeyboardLayout) -> [PanelRect; 3] {
     let scale = layout.scale;
     let w = layout.width_px as f32;
     let h = layout.height_px as f32;
-    let top = layout.strip_height_px;
+    let top = layout.strip_bottom_px();
     let side_w = CANDIDATE_SIDE_PT * scale;
     let slot_h = ((h - top) / 3.0).max(1.0);
-    let x = (w - side_w).max(0.0);
+    let x = if layout.thumb_side == ThumbSide::Left {
+        0.0
+    } else {
+        (w - side_w).max(0.0)
+    };
     [
         PanelRect {
             x,

@@ -6,7 +6,7 @@ use qingjian_core::SwipePoint;
 use crate::layout::{CandidateSlot, KeyAction, KeyboardLayout, KeyboardMode};
 use crate::session::InputLanguage;
 
-use crate::gesture::action::GestureAction;
+use crate::gesture::action::{GestureAction, letter_down_edit_action};
 use crate::gesture::pointer::{DragLedger, FlickDir, PointerTarget};
 
 use crate::gesture::tracker::GestureTracker;
@@ -91,18 +91,25 @@ impl GestureTracker {
                 if self.pending_long_press.is_some_and(|(id, _)| id == *pid) {
                     self.pending_long_press = None;
                 }
-                // 高速重叠连打时，第二根手指已经落下，九宫格数字键按正常点按提交，避免拇指移向下键带出的微小上移误触出数字打断整句
-                let commit_flicked =
-                    if composing && matches!(prev_slot.action, KeyAction::NineKeyDigit(_)) {
-                        false
-                    } else {
-                        *flick_dir == FlickDir::Up
-                    };
-                actions.push(GestureAction::Key {
-                    action: prev_slot.action.clone(),
-                    flicked: commit_flicked,
-                    repeat: false,
-                });
+                if *flick_dir == FlickDir::Down
+                    && let KeyAction::Letter { ch, .. } = &prev_slot.action
+                    && let Some(edit) = letter_down_edit_action(*ch)
+                {
+                    actions.push(GestureAction::EditAction(edit));
+                } else {
+                    // 高速重叠连打时，第二根手指已经落下，九宫格数字键按正常点按提交，避免拇指移向下键带出的微小上移误触出数字打断整句
+                    let commit_flicked =
+                        if composing && matches!(prev_slot.action, KeyAction::NineKeyDigit(_)) {
+                            false
+                        } else {
+                            *flick_dir == FlickDir::Up
+                        };
+                    actions.push(GestureAction::Key {
+                        action: prev_slot.action.clone(),
+                        flicked: commit_flicked,
+                        repeat: false,
+                    });
+                }
             }
         }
 
@@ -110,7 +117,8 @@ impl GestureTracker {
         let mut arm_long_press = false;
         let mut arm_space_hold = false;
         if let Some(slot) = layout.keys.get(key_id) {
-            arm_long_press = has_long_press_choices(&slot.action);
+            arm_long_press =
+                has_long_press_choices(&slot.action) || (!composing && slot.is_action_return());
             arm_space_hold = (self.config.voice_hold_space || self.config.space_cursor)
                 && matches!(slot.action, KeyAction::Space);
             match &slot.action {

@@ -20,9 +20,10 @@ pub use api::cloud::{
 pub use api::config::{
     qj_mobile_set_clipboard_limit, qj_mobile_set_code_highlight, qj_mobile_set_code_input_mode,
     qj_mobile_set_contacts_with_details, qj_mobile_set_delete_gestures,
-    qj_mobile_set_gesture_config, qj_mobile_set_has_selection, qj_mobile_set_input_context,
-    qj_mobile_set_metered, qj_mobile_set_mode, qj_mobile_set_options_json, qj_mobile_set_shuangpin,
-    qj_mobile_set_surrounding, qj_mobile_set_text_scales, qj_mobile_set_traditional,
+    qj_mobile_set_flick_down_edit, qj_mobile_set_gesture_config, qj_mobile_set_has_selection,
+    qj_mobile_set_input_context, qj_mobile_set_metered, qj_mobile_set_mode,
+    qj_mobile_set_options_json, qj_mobile_set_shuangpin, qj_mobile_set_surrounding,
+    qj_mobile_set_text_scales, qj_mobile_set_traditional,
 };
 pub use api::delete::{
     qj_mobile_apply_delete_drag_step, qj_mobile_apply_delete_line, qj_mobile_apply_delete_word,
@@ -45,6 +46,11 @@ pub use api::panel::{
     qj_mobile_open_functions_panel, qj_mobile_phrase_editor_json, qj_mobile_record_clipboard,
     qj_mobile_record_clipboard_image, qj_mobile_refresh_clipboard, qj_mobile_save_phrase,
     qj_mobile_update_clip, qj_mobile_visible_clipboard_images_json,
+};
+pub use api::top_bar::{
+    qj_mobile_close_top_bar, qj_mobile_extra_top_height_pt, qj_mobile_has_top_bar,
+    qj_mobile_open_clip_editor, qj_mobile_open_phrase_editor, qj_mobile_open_translate_bar,
+    qj_mobile_set_translate_error, qj_mobile_set_translate_result,
 };
 pub use api::voice::{qj_mobile_commit_voice, qj_mobile_voice_hold_fallback};
 pub use handle::QjMobileHandle;

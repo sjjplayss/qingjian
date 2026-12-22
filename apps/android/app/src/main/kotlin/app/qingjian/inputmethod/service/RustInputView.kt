@@ -11,6 +11,7 @@ import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.keyboard.BottomActionsView
 import app.qingjian.inputmethod.keyboard.RustKeyboardView
 import app.qingjian.inputmethod.keyboard.acceptsInlineSuggestions
+import app.qingjian.inputmethod.keyboard.closePanel
 import app.qingjian.inputmethod.keyboard.openFunctionsPanel
 import app.qingjian.inputmethod.keyboard.setContacts
 import app.qingjian.inputmethod.keyboard.setGameKeyboard
@@ -47,6 +48,7 @@ internal fun QingjianInputMethodService.createRustInputView(
         dark,
         RustKeyboardHost(this),
     )
+    view.setWindowVisible(isInputViewShown)
     view.setReturnLabel(enterLabel)
     view.setGameKeyboard(game.enabledHere)
     currentInputEditorInfo?.let { info ->
@@ -79,7 +81,15 @@ internal fun QingjianInputMethodService.createRustInputView(
         onHidden = { rustKeyboard?.onStripStateChanged?.invoke() },
     )
     rustNotice = noticeBar
-    val preview = RustImagePreview(this, palette, onSave = ::saveImage, onSend = ::commitImage)
+    val preview = RustImagePreview(
+        this,
+        palette,
+        onSave = ::saveImage,
+        onSend = { path ->
+            commitImage(path)
+            view.closePanel()
+        },
+    )
     rustPreview = preview
     val refreshRustSuggestions = {
         val noticeVisible = noticeBar.view.visibility == View.VISIBLE
@@ -191,3 +201,21 @@ internal fun QingjianInputMethodService.createRustInputView(
     )
     return root
 }
+
+/** 键盘隐藏或结束输入时立即门控自绘渲染并收起全部瞬态浮层（#1199）。 */
+internal fun QingjianInputMethodService.hideRustTransientOverlays() {
+    rustKeyboard?.setWindowVisible(false)
+    hideRustImagePreview()
+    hideRustNotice()
+    rustInlineSuggestions?.clear()
+}
+
+internal fun QingjianInputMethodService.hideRustNotice() {
+    rustNotice?.hide()
+}
+
+internal fun QingjianInputMethodService.showRustImagePreview(path: String) {
+    rustPreview?.show(path)
+}
+
+internal fun QingjianInputMethodService.hideRustImagePreview(): Boolean = rustPreview?.hide() == true

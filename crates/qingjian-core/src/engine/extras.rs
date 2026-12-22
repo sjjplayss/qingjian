@@ -37,70 +37,121 @@ impl Engine {
                 reading: None,
                 translation: None,
                 aux_code: None,
+                comment: None,
             },
         };
         items.insert(at.min(items.len()), candidate);
     }
 
-    /// 精确匹配自定义输入码时，数字键应选择候选。
+    /// 精确匹配自定义输入码时，数字键应选择候选（O(1) 哈希索引查询）。
     pub(super) fn has_custom_phrase(&self) -> bool {
-        !self.english_mode
-            && self
-                .custom_phrases
-                .iter()
-                .any(|p| p.enabled && p.code == self.composition.scope())
+        !self.english_mode && self.has_enabled_custom_phrase(self.composition.scope())
     }
 
-    /// 所有普通候选完成排序后，这个输入码的短语按权重从高到低占最前面几位（权重相同的按列表顺序），
-    /// 后面跟短语同字的候选去掉，免得同一个词出两遍。
+    /// 指定输入码下是否有至少一条启用的自定义短语（O(1)）。
+    pub(super) fn has_enabled_custom_phrase(&self, scope: &str) -> bool {
+        self.custom_phrases_by_code.contains_key(scope)
+    }
+
+    /// 所有普通候选完成排序后，按位置与权重插入当前输入码下的自定义短语，
+    /// 后面跟短语同字的普通候选去掉，免得同一个词出两遍：
+    /// - 未指定 `position`（`None`）的短语按权重从高到低排在最前面；
+    /// - 指定 `position`（1–9）的短语按 `(position, Reverse(weight))` 分组插入对应 1-based 槽位，
+    ///   超出当前候选数时顺延末尾不留空槽；
+    /// - 插入完成后按实际下标刷新每个自定义短语的 `CandidateKind::Custom(idx + 1)`。
     ///
     /// 英文模式下只出内容不含汉字的短语：`dont` → `don't` 该生效，但中文短语（含在中文模式里右键
     /// 「置顶」按拼音加的那条，如 `he` → 和）在英文模式按空格上屏就是中文，与英文候选的语义冲突（#763）。
     /// 时间变量（`{year}` 这类）在这里按当时的时间换掉，候选窗显示与上屏的是同一串。
     pub(super) fn insert_custom_phrases(&self, items: &mut Vec<Candidate>) {
+        let phrases = self.scope_phrases();
+        if phrases.is_empty() {
+            return;
+        }
         let now = jiff::ZonedDateTime::now();
-        let texts: Vec<String> = self
-            .scope_phrases()
+        let expanded: Vec<(String, &CustomPhrase)> = phrases
             .into_iter()
-            .map(|phrase| expand_variables(&phrase.text, &now).into_owned())
+            .map(|phrase| (expand_variables(&phrase.text, &now).into_owned(), phrase))
             .collect();
-        items.retain(|c| !texts.contains(&c.text));
-        items.splice(
-            0..0,
-            texts.into_iter().enumerate().map(|(i, text)| Candidate {
-                text,
-                kind: CandidateKind::Custom(i + 1),
-                syllables: Vec::new(),
-                reading: None,
-                translation: None,
-                aux_code: None,
-            }),
-        );
+        let dedup: std::collections::HashSet<&str> =
+            expanded.iter().map(|(text, _)| text.as_str()).collect();
+        items.retain(|c| !dedup.contains(c.text.as_str()));
+
+        let make_candidate = |(text, phrase): (String, &CustomPhrase)| Candidate {
+            text,
+            kind: CandidateKind::Custom(1),
+            syllables: Vec::new(),
+            reading: None,
+            translation: None,
+            aux_code: None,
+            comment: phrase.comment.clone(),
+        };
+
+        let mut head = Vec::new();
+        let mut positioned: Vec<(usize, Candidate)> = Vec::new();
+        for (text, phrase) in expanded {
+            let pos = phrase.position;
+            let candidate = make_candidate((text, phrase));
+            match pos {
+                None => head.push(candidate),
+                Some(pos) => positioned.push((pos, candidate)),
+            }
+        }
+        if !head.is_empty() {
+            items.splice(0..0, head);
+        }
+        // `positioned` 已按 `(pos, Reverse(weight))` 排好序，按相同 `pos` 分组整段插入以保持同位权重降序。
+        let mut cursor = 0;
+        while cursor < positioned.len() {
+            let pos = positioned[cursor].0;
+            let mut end = cursor + 1;
+            while end < positioned.len() && positioned[end].0 == pos {
+                end += 1;
+            }
+            let target = pos.saturating_sub(1).min(items.len());
+            let group = positioned[cursor..end].iter().map(|(_, c)| c.clone());
+            items.splice(target..target, group);
+            cursor = end;
+        }
+        for (i, candidate) in items.iter_mut().enumerate() {
+            if matches!(candidate.kind, CandidateKind::Custom(_)) {
+                candidate.kind = CandidateKind::Custom(i + 1);
+            }
+        }
     }
 
-    /// 当前输入码下出候选的短语，按出现的先后：权重从高到低，相同的按列表顺序。第 i 个就是 `CandidateKind::Custom(i + 1)`。
+    /// 当前输入码下出候选的短语（O(1) 哈希索引取回）：先排无固定位置（按权重降序），
+    /// 再排指定位置的（按位置升序、同位置按权重降序），平手保持列表序。
     pub(super) fn scope_phrases(&self) -> Vec<&CustomPhrase> {
-        let mut phrases: Vec<_> = self
-            .custom_phrases
+        let Some(indices) = self.custom_phrases_by_code.get(self.composition.scope()) else {
+            return Vec::new();
+        };
+        let mut phrases: Vec<&CustomPhrase> = indices
             .iter()
-            .filter(|p| {
-                p.enabled
-                    && p.code == self.composition.scope()
-                    && (!self.english_mode || !p.text.chars().any(crate::sentence::is_han))
-            })
+            .filter_map(|&idx| self.custom_phrases.get(idx))
+            .filter(|p| !self.english_mode || !p.text.chars().any(crate::sentence::is_han))
             .collect();
-        phrases.sort_by_key(|p| std::cmp::Reverse(p.weight));
+        phrases.sort_by_key(|p| {
+            (
+                p.position.is_some(),
+                p.position.unwrap_or(0),
+                std::cmp::Reverse(p.weight),
+            )
+        });
         phrases
     }
 
     /// 独立的日历缩写优先展示整组格式，其余快捷候选跟在本地首选之后。
     ///
-    /// 整组前置只管全拼：双拼、注音、形码里 `sj` 这类是两个键的编码（自然码的 `sj` 出「三」），
-    /// 把日期时间整组压在前面会把这些词挤走，那几种方案仍旧只垫三条。
+    /// 双拼 / 注音里 `jq` / `jr` / `sj` / `xq` / `rq` 是日常高频完整音节编码（如小鹤 `jq` = jiu「就 / 旧 / 久 / 九」），
+    /// 不按原键触发日历缩写（#1333）；全拼下受 `[general] calendar_shortcuts` 控制（缺省开），
+    /// 整组前置（`calendar_shortcuts_first`）同样只在全拼开启日历缩写时生效。
     pub(super) fn insert_shortcuts(&self, items: &mut Vec<Candidate>, scope: &str) {
         let now = jiff::ZonedDateTime::now();
         let phonetic_only = self.shuangpin.is_none() && !self.zhuyin && self.code.is_none();
-        if self.calendar_group_first
+        let allow_calendar = self.calendar_shortcuts && self.shuangpin.is_none() && !self.zhuyin;
+        if allow_calendar
+            && self.calendar_group_first
             && phonetic_only
             && self.composition.rest().is_empty()
             && let Some(forms) = shortcut::calendar_forms(scope, &now)
@@ -115,10 +166,11 @@ impl Engine {
                 self.modes().expression
             };
         self.insert_interjection(items, scope);
-        let shortcuts = shortcut::candidates_with_modes_and_clipboard(
+        let shortcuts = shortcut::candidates_with_options(
             scope,
             expression_char,
             &now,
+            allow_calendar,
             true,
             if self.v_clipboard_cb {
                 Some(self.clipboard.as_ref())
@@ -142,6 +194,13 @@ impl Engine {
     /// 已经有快捷候选（`rq` 出的）就不再加，免得同一组写法出两遍。
     pub(super) fn insert_keyword_shortcuts(&self, items: &mut Vec<Candidate>) {
         if items.iter().any(|c| c.kind == CandidateKind::Shortcut) {
+            return;
+        }
+        // 关闭日历快捷缩写（或双拼下不按原键触发）时，单打 `rq` / `sj` / `xq` 通过简拼命中的「日期 / 时间 / 星期」
+        // 不再顺手把日历候选补回来；完整打出 `riqi` / `shijian` / `xingqi` 仍正常扩展（#1333）。
+        if (!self.calendar_shortcuts || self.shuangpin.is_some())
+            && shortcut::is_calendar_abbreviation(self.composition.scope())
+        {
             return;
         }
         let now = jiff::ZonedDateTime::now();
@@ -425,6 +484,7 @@ fn insert_following(
                     reading: Some(word.clone()),
                     translation: None,
                     aux_code: None,
+                    comment: None,
                 },
             );
             index += 1;

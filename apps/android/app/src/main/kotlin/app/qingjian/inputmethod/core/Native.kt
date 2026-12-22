@@ -377,9 +377,11 @@ internal object Native {
         keepChinese: Boolean,
     ): Boolean
 
+    external fun mobileSetFlickDownEdit(handle: Long, enabled: Boolean)
+
     external fun mobileSetLayoutPrefs(
         handle: Long,
-        leftThumb: Boolean,
+        thumbSide: Int,
         longPressUpper: Boolean,
     )
 
@@ -434,6 +436,16 @@ internal object Native {
     external fun mobileHasOpenPanel(handle: Long): Boolean
 
     external fun mobileClosePanel(handle: Long): Boolean
+
+    external fun mobileHasTopBar(handle: Long): Boolean
+
+    external fun mobileOpenTranslateBar(handle: Long, source: String, target: String): Boolean
+
+    external fun mobileCloseTopBar(handle: Long, confirmTranslate: Boolean): Boolean
+
+    external fun mobileSetTranslateResult(handle: Long, seq: Long, translated: String): Boolean
+
+    external fun mobileSetTranslateError(handle: Long, seq: Long, message: String): Boolean
 
     external fun mobileOpenClipboardPanel(handle: Long, phrasesFirst: Boolean)
 
