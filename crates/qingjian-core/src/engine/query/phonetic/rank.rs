@@ -12,7 +12,7 @@ use crate::engine::query::phonetic::extras::Extras;
 use crate::engine::query::phonetic::lookup::LookupOutput;
 use crate::engine::query::phonetic::parse::ParsedPhonetic;
 use crate::engine::{Learner, MAX_CANDIDATES};
-use crate::ranking::Scored;
+use crate::ranking::{Scored, SplitProximity};
 use crate::{Candidate, CandidateList, Engine, Query, Timings, ranking};
 
 impl Engine {
@@ -87,9 +87,16 @@ impl Engine {
         let splits_first = |item: &Scored<'_>| {
             item.split || (item.coverage <= first && item.hit.text.chars().count() > 1)
         };
-        // 真在这串键下的选择排在前面；全拼选过按简拼记的、当作选过的用户词排在没选过的词前面、真选过的后面
+        // 真在这串键下的选择排在前面；全拼选过按简拼记的、当作选过的用户词排在没选过的词前面、真选过的后面。
+        // 完整全拼下无原样整词时，拆读产生的多字部分前缀（`yanpai` 拆出的 `y… an` 议案、`ya n…` 亚诺）
+        // 同样不继承 `y` / `ya` / `yan` 等短键记录，防止在预选与排序里借短键权重越级或洗白补充词库标记
         let choice = |item: &Scored<'_>| {
-            if !any_choice_possible || (worded && item.coverage < whole && splits_first(item)) {
+            let suppress_split = (worded && item.coverage < whole && splits_first(item))
+                || (clean
+                    && item.split
+                    && item.coverage < whole
+                    && item.hit.text.chars().count() > 1);
+            if !any_choice_possible || suppress_split {
                 return 0;
             }
             let covered = if shuangpin_corrected {
@@ -158,12 +165,13 @@ impl Engine {
             scored = rest;
         }
         let context = |item: &Scored<'_>| (choice(item), self.word_log_prob(&item.hit, log_total));
+        let whole_char = |item: &Scored<'_>| item.is_whole_char(whole);
         // 这串键下选过的词不进预选，并按主词库的词排：预选只看结构与词频，排序先比是不是主词库，
         // `ss` 选过几次的 屎山（知意词表里的词，低主词库一档）会排在几千个主词库两字词后面被截掉，轮不到按选择次数排；
         // 辅码态码段非空时同样在截断前先筛出命中码的候选（#1195），简拼命中上万条时 500 位外的辅码匹配词才不会被砍掉
         let rank_group = |items: &mut Vec<Scored<'_>>, limit: usize| {
             if !any_choice_possible {
-                ranking::rank(items, limit, context);
+                ranking::rank_keeping(items, limit, whole_char, context);
                 return;
             }
             let (mut chosen, rest): (Vec<_>, Vec<_>) = std::mem::take(items)
@@ -173,10 +181,10 @@ impl Engine {
                 item.hit.secondary = false;
             }
             *items = rest;
-            ranking::rank(items, limit, context);
+            ranking::rank_keeping(items, limit, whole_char, context);
             if !chosen.is_empty() {
                 items.extend(chosen);
-                ranking::rank(items, limit, context);
+                ranking::rank_keeping(items, limit, whole_char, context);
             }
         };
         let rank_keeping_chosen = |items: &mut Vec<Scored<'_>>, limit: usize| match aux_code {
@@ -215,7 +223,7 @@ impl Engine {
                 parsed.span(0, syllables)
             })
         };
-        // 拆开音节的读法只有读音与敲的只差一个字母时才可能是要的（`nishui` 的 你说），比的是敲的同样长的开头
+        // 拆开音节的读法先比与敲入等长开头的编辑距离（`nihao` 的 你喝），通过后再比完整读音与整串的距离（`wodei` 的 我的）
         let typed: String = parsed
             .segmentations
             .first()
@@ -226,12 +234,19 @@ impl Engine {
                     .map(|x| x.text.as_str())
                     .collect()
             });
-        let near_typed = |item: &Scored<'_>| {
+        let split_proximity = |item: &Scored<'_>| {
             let reading: String = item.hit.syllables().collect();
-            let typed = typed
+            let prefix = typed
                 .get(..reading.len().min(typed.len()))
                 .unwrap_or(&typed);
-            edit_distance(&reading, typed) <= 1
+            if edit_distance(&reading, prefix) > 1 {
+                return SplitProximity::Far;
+            }
+            if edit_distance(&reading, &typed) <= 1 {
+                SplitProximity::NearWhole
+            } else {
+                SplitProximity::NearPrefix
+            }
         };
         ranking::arrange(
             &mut scored,
@@ -240,7 +255,7 @@ impl Engine {
             first,
             clean,
             |item| choice(item) > 0,
-            near_typed,
+            split_proximity,
         );
         if self.shuangpin.is_some() && self.shuangpin_abbreviation && whole == first {
             ranking::interleave_shuangpin_abbr_words(&mut scored, |item| choice(item) > 0);
@@ -308,6 +323,8 @@ impl Engine {
                 &mut items,
                 &Extras {
                     segmentations: &parsed.segmentations,
+                    raw_segmentations: &parsed.raw_segmentations,
+                    raw_tail_empty: parsed.raw_tail_empty,
                     keys,
                     decoded: parsed.decoded().is_some(),
                     inner_unlikely: parsed.inner_unlikely,

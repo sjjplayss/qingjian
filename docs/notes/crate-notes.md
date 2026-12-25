@@ -37,8 +37,11 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 **排序与分段**（`ranking/`）
 
-- 多音节输入按「句子 > 词 > 单字」分段、不穿插，各段名额与依据见 `ranking/mod.rs` 的常数；整句前台展示数按音节长度由 `sentence_display_limit` 递减（1–2 音节 1 条、3–4 音节 3 条、5 音节及以上 2 条），
-  截断后再由 `keep_single_char_on_first_page` 保证单字进第一页。静态整句备选按纯静态分差裁剪；未配对的个人单字 n-gram 拼句不压过静态明显占优的主词库整词，退至次位后在选词重排中按与词库词相同尺度比较。用户报过的例子都在 eval-dev 的 `sets/regression.tsv`，改排序先跑它。
+- 多音节输入按「句子 > 词 > 单字」分段、不穿插，各段名额与依据见 `ranking/mod.rs` 的常数（单字之前的第 7 个位置只给完整同音词）；整句前台展示数按音节长度由 `sentence_display_limit` 递减（1–2 音节 1 条、3–4 音节 3 条、5 音节及以上 2 条），
+  截断后再由 `keep_single_char_on_first_page` 保证单字进第一页（单字前的词多于 `WORDS_BEFORE_SINGLE_CHARS` 时先挪同一个词的第 2 个及以后的 emoji，再挪词）。静态整句备选按纯静态分差裁剪；未配对的个人单字 n-gram 拼句不压过静态明显占优的主词库整词，退至次位后在选词重排中按与词库词相同尺度比较。全拼音节都打完整而没有原样整词时，拆开音节读出的部分前缀（`yanpai` → 议案）与有整词时一样排到首音节的头一批单字之后，也不继承短键下的选词记录；没有可靠的原样多字前缀时，与整串只差一次编辑的主词库词留至多 `UNWORDED_SPLIT_PREFIX_FALLBACK` 条在单字前兜底。用户报过的例子都在 eval-dev 的 `sets/regression.tsv`，改排序先跑它。
+- 候选条数上限 `MAX_CANDIDATES` 不砍盖住整段输入、读音正好的单字（`Scored::is_whole_char`，经 `ranking::rank_keeping`）：同音字最多的音节超过上限，要能翻到底。没打完的音节、模糊音与敲错变体照常截断；
+  九宫格只在拼音列把字母都定下来之后才这样，没定时几个音节的同音字加起来太多。
+- 手机键盘（`qingjian-mobile`）留着整份候选，一次只画、只标译文一批（`MAX_CANDIDATES` 60 条，每批都要量字宽），展开网格里按批翻；界面下标到整份候选的换算只在 `session/input/batches.rs`。
 - 单字模式（#848）是组句级状态 `Composition::single_chars`：`clear`、退格删空、上屏吃完缓冲区都复位。Windows 键 `[shortcut] single_chars`（缺省 `ctrl+d`）只在组句时由 DLL 吃，没在打字时照常给应用。
 - 读音占比进打分：语言模型按字形计数，多音字的分会落到少见读音上（`ou` 首选 区），所以词级与词图都扣 `sentence::reading_cost` = `-ln(读音占比)`。
 - 整句按哪种切分转由 `Engine::sentence_segmentation` 定：切分器只按结构排、打平时贪心，结构打平的几种（`TIED_SEGMENTATIONS`）各转一遍取路径分最高的（`shangou` → 山沟）。
@@ -54,6 +57,14 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 触屏落点提示（`TouchHint`，记在 `Composition` 里、与每个字符对应）：手机键盘按下的点靠近两键交界时给出邻键与代价（`qingjian-mobile` 的 `gesture/spatial.rs`），桌面端没有。
   全拼与双拼用它降低对应那处替换的代价；拼音个个音节完整时也只试最压边的那一键，原样与纠正后各取前 `TIED_SEGMENTATIONS` 种完整切法里得分最高、没有占位音节的一种，后者要高出 `SPATIAL_EDGE_WIN_MARGIN` 才换。同一串拼音落点不同结果可能不同，所以带提示时不用 `correction_cache`。
 - 九宫格不展开邻键，只补一条纠正整句（`query/nine_key/typo.rs`）：数字串走不通时试压边键、相邻换位与断点附近的邻键，走得通时只试最压边的那一键。纠正只走每个音节都打完的切法，上屏时吃完整段输入。
+
+**常见错音**
+
+- 错音表是 qingjian-dicts 的 `misreadings`（六列 TSV，`dicts.lock` 装成 `data/generated/misreadings.tsv`），壳在启动时 `Engine::load_misreadings` 读一次，不热加载；有一行读不懂就整张不用，只记日志。
+- 只认整段输入恰好是一条误读、每个音节都打完的情形，不进整句。全拼按纠错前的切分查，双拼按解码后的音节查，九宫格与十四键按键码查；注音不用。
+- 插在音节数相同的整词之后（最多让 `WORDS_BEFORE_SINGLE_CHARS` 个），没有整词时放第 2 位。目标词已经由拼写纠错或模糊音排在这个位置之前时留在原位，只加标注。已经由整句候选给出的也留在原位，不加标注。
+- 错音候选（`Candidate::misreading` 非空）不进选词重排，上屏不记词频、选择与上下文链，也不给首选降权。各端显示用 `Candidate::display_text`，上屏用 `text`。
+- 开关 `[general] misreading_correction`（缺省开，CLI `--no-misreading-correction`）。
 
 **模糊音**
 
@@ -310,7 +321,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 ## crates/qingjian-platform
 
 - `Config`：TOML 配置，首次运行写模板，`set_value` 用 toml_edit 原地改键保留注释（分节写成 `code.wubi86` 就是嵌套表）。导出导入（`config::transfer`）去掉 `[[custom_phrases]]`、`predict.api_key`、`status_bar.x/y`，导入时这几项保留本机原值。
-  自定义短语独立存于配置同目录 `custom-phrases.tsv`（6 列带转义 TSV，O(N) 读写，读到 `config.toml` 里的 `[[custom_phrases]]` 就并进来再移走，写错的条目与写错的行都留原处，文件读不了时拒绝保存），导入认青简 TSV、青简 TOML、「文字<Tab>输入码」2–5 列文本（Rime `custom_phrase.txt`）与一行多候选 `码: [a, b]`；自定义中文词条释义表存于同目录 `chinese-gloss.tsv`，三端热加载均独立监听这两个文件。
+  自定义短语独立存于配置同目录 `custom-phrases.tsv`（6 列带转义 TSV，O(N) 读写，读到 `config.toml` 里的 `[[custom_phrases]]` 就并进来再移走，写错的条目与写错的行都留原处，文件读不了时拒绝保存），导入认青简 TSV、青简 TOML、「文字<Tab>输入码」2–5 列文本（Rime `custom_phrase.txt`）与一行多候选 `码: [a, b]`；自定义中文词条释义表存于同目录 `chinese-gloss.tsv`，三端热加载均独立监听这两个文件与 `blocked-words.tsv`。
 - 按键配置：上屏键 `[shortcut] commit_candidate` / `commit_raw`（`CommitKeys::route`，Windows 与 Linux 共用，macOS 还没接；注音缺声调时空格仍先补一声，#1264）；
   二三候选直选 `[shortcut] select_second` / `select_third`（`QuickSelectKeys`，三端共用，两项相同时都失效，双拼占用 `;` 与辅码触发优先）；中英切换 `[shortcut] switch_mode` 与 `[general] english_mode`。
   只在组句时拿走的组合键（单字模式、按词跳、以词定字）的有效值由 `ShortcutConfig::single_chars_key` / `next_word_key` / `pick_char_key` 给，三个桌面壳共用：撞上别的组合键或「译词修饰键 + 数字」时让给对方，以词定字另让开单字模式、按词跳与所有翻页键。
@@ -318,7 +329,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 方案发现：`code_schemes`（形码）与 `shuangpin_schemes`（用户双拼，`type = "shuangpin"`）共用 `schemes/<id>/scheme.toml`；随包方案目录由壳给，同 id 的用户方案盖过随包的。
   用户在设置里改的规则存 `[code.<id>]`，盖过 `scheme.toml`。id 不能撞拼音侧写法与日志里的 `wubi`，因为输入日志把两侧拼成 `<拼音>+<形码键>`。内置九套双拼仍编在 Core 里，回放与 CLI 不依赖外部文件。
 - `SchemeSlot` 是壳持有的「装着哪套」：热加载时码表文件没变就不重读（多半改的是别的设置，8.9 万条每次重读白花），只改规则走 `set_code_rules`；`prepare` 可在后台查找与加载，`apply_prepared` 不碰文件系统。用户方案的名字也由它给（`scheme_label`）。
-- 词库开关：`[dictionaries] blocked` 屏蔽词（自定义短语不受影响）；`[dictionaries] base = false` 时基础词库只出单字（字与读音只在基础词库里，整本摘掉就打不出字；单独一项而不进 `disabled`，因为用户词库也可能叫 base）。四个壳在装配与热重载两处各调一次。
+- 词库开关：屏蔽词独立存于配置同目录 `blocked-words.tsv`（词、`exact` / `contains` 两列，自定义短语不受影响；`exact` 只挡这一个词、不分大小写，见 `BlockedWord`；按简体比，在转繁体之前过滤；读到 `[dictionaries] blocked` 就并进来再移走，文件读不了时拒绝保存）；`[dictionaries] base = false` 时基础词库只出单字（字与读音只在基础词库里，整本摘掉就打不出字；单独一项而不进 `disabled`，因为用户词库也可能叫 base）。四个壳在装配与热重载两处各调一次。
 - `UserDirs`：三个桌面平台共用的用户目录布局（`learning/`、`records/`、`custom/`，本机根下 `clipboard/`、`downloads/`、`cache/`；Windows 本机根是 `%LOCALAPPDATA%\Qingjian`）。`prepare` 建目录并迁移旧版本平铺的文件，输入法与设置程序启动时各调一次；安卓不用它。
 - `extra_dictionaries`、`code_tables`、`aux_schemes`：列出与加载随包 / 导入 / 下载的词库、码表与辅码方案，`snapshot` 只 stat 不解析，给壳轮询。
   桌面、Android 与 iOS 共用 `qingjian_dictionary::select_extra_dictionaries`：`downloads/` 与随包同名词库按版本去重（旧版或未启用领域跳过），`custom/` 一律加载并统一覆盖同名随包或下载副本，且 `general` 不管在哪都标成补充词库。
@@ -345,7 +356,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   - 清单之外的字靠按需回退（`text/fallback.rs`）：整形出 `glyph_id == 0` 时问一次系统回退链（macOS `CTFontCreateForString`，含用户自装字体；Windows `IDWriteFontFallback::MapCharacters` 只认系统按文字预设的名单，它给的字体画不出时再在系统字体集合里找第一个有这个字的，用户自装的补充字库靠这一步），能画的字体文件装进 fontdb 重新整形；每个字只问一次（正负都缓存），换 locale 或装新字体时清掉。macOS 上回退到 `hvgl` 字体（扩展 G 生僻字在 PingFangUI.ttc 里）时这个字交给 CoreText 测宽、画位图贴在基线上。
   - cosmic-text 只在认得出汉字时按 locale 回退，整段只有全角标点会落到港版 / 日版、标点画到字格正中；所以中日韩各地区字体都加载，`fonts/cjk_region.rs` 按帧里的 `locale` 每组只留一版（壳按 `qingjian_platform::glyph_locale` 填）。回退按库顺序挑面，顺序每次一样。
   - Windows 补 `simsunb.ttf` / `SimsunExtG.ttf` 给扩展区生僻字、`seguisym.ttf` 给 ➤ 这类符号。
-  - cosmic-text 打了 `opsz` 光学字号补丁（qingjian-team/cosmic-text 分支 `qingjian-opsz`，workspace `[patch.crates-io]` 钉 rev）。设置里选了字体（#957）时主要几条字族链换成壳登记的那个。
+  - cosmic-text 打了 `opsz` 光学字号补丁（qingjian-team/cosmic-text 分支 `qingjian-opsz`，workspace `[patch.crates-io]` 钉 rev）。设置里选了字体（#957）时主要几条字族链换成它。
+  - 补缺档字重时（`fonts/weight_aliases.rs`），整个字族的面标成同一档的按 PostScript 名认粗细：macOS 的楷体、圆体、手札体几张面都标 400。
 - 主题图片：`.svg` 走 resvg（关掉文本、位图与外部文件读取）；位图 PNG / JPEG / WebP，读完文件头先挡 4096 边长。
 - 主题预览图（`preview/`）：`write_previews` 把五个显示面画成 2 倍图，文件名是主题仓库 `check.py` 与官网认图的约定。两个壳的 `--theme-preview <主题目录>` 是入口（Windows release 是 GUI 子系统，从 cmd 跑时先 `AttachConsole`），主题仓库 `tools/preview.py` 调它，30 秒超时按版本太旧提示。
 - `examples/preview.rs`：出 PNG 与真机截图并排比、`--measure` 与 AppKit 对宽度、`--theme <目录>` 画用户主题。
@@ -394,6 +406,7 @@ Core 的验证工具，`cargo run -p qingjian-cli -- kaifa`；全部参数见 `-
 - 接模型：`--ngram` 换三元模型；`--zhiyi-onnx <目录> --onnx-runtime <dll>` 与 Windows Server 同一条路，评测、回放、查询都等后台分回来再取结果（`rescoring::settled`，最多三轮）。
 - `--png <目录>` 把每段输入的第一页候选画成 PNG（官网演示图、主题截图），另写 `frames.json` 给官网画动画。拼音行照 macOS 壳 `imk/controller/display.rs`、候选行照 Windows Server `ui/candidates/row.rs` 换算（`shot/row.rs`），**壳里这两处改了要跟着改**。
 - `--tune 名=值` 扫常数网格（名字见 `tuning.rs`，壳只用缺省值）。
+- `--check-char-coverage`：逐个音节查已加载词库里的单字是否都在候选里，缺字或重复就报错退出；改候选上限、去重或词库后跑一遍。
 - 用户数据工具：`--mine-log`（从输入日志挖词库缺词，`--mine-apply` 把全拼行并进用户词）、`--check-user-words`（按读音核对用户词，`--purge-user-words` 删）。
   `Learner::flush` 的契约是失败只记日志、不返回错误，所以删完要读回 `user-words.tsv` 核实，不凭 `flush` 没吭声就报「已落盘」。
 

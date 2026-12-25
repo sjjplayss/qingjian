@@ -117,6 +117,9 @@ pub struct GeneralConfig {
     /// 不在范围里的当 0，其余取最近的整百。只对青简渲染器生效。
     pub candidate_font_weight: u16,
 
+    /// 译文字重，写法同上，盖过主题 `annotation` 样式的。
+    pub annotation_font_weight: u16,
+
     /// 候选窗口的过渡与循环动画。关掉与系统「减弱动态效果」一样：高亮直接跳过去，循环动画停在第一帧。
     pub animations: bool,
 
@@ -133,6 +136,10 @@ pub struct GeneralConfig {
     /// 拼写纠错：拼音敲错时（切不动、多敲少敲、敲到旁边的键）给纠正后的候选。缺省开；
     /// 敲的拼音照原样读得通时纠正只当备选，不排第一。关掉后只按敲的原样（与模糊音）读，学过的敲错也不再用。
     pub spelling_correction: bool,
+
+    /// 常见错音容错与正音标注：按大众常见误读拼音打字时（如 `tengman` → `藤蔓(wàn)`）给出目标词并在错字后标注带调正音，
+    /// 排在读音对得上的整词之后，不记入个人词频学习。缺省开。
+    pub misreading_correction: bool,
 
     /// 零声母简写：全拼下零声母音节可以用韵头的单韵母代表（`aquan` → 安全、`e'liao` → 饵料）。
     /// 缺省关，关着时切分与不带这个功能完全一致 —— 简拼本来就有歧义，要不要多这一条让用户自己定。
@@ -348,11 +355,13 @@ impl Default for GeneralConfig {
             candidate_font_size: FontSize::default(),
             annotation_font_size: FontSize::default(),
             candidate_font_weight: 0,
+            annotation_font_weight: 0,
             animations: true,
             preedit: PreeditMode::default(),
             english_candidates: true,
             chinese_first: false,
             spelling_correction: true,
+            misreading_correction: true,
             zero_initial_abbreviation: false,
             english_in_chinese: true,
             english_max_in_chinese: qingjian_core::ENGLISH_CANDIDATES_MAX,
@@ -406,6 +415,13 @@ impl Default for GeneralConfig {
             menubar_indicator: true,
         }
     }
+}
+
+/// 配置里的字重：100–900 取最近的整百，0 和范围外的为 `None`。
+fn font_weight(value: u16) -> Option<u16> {
+    (100..=900)
+        .contains(&value)
+        .then(|| ((value + 50) / 100 * 100).min(900))
 }
 
 impl GeneralConfig {
@@ -589,9 +605,12 @@ impl GeneralConfig {
 
     /// 设置里的候选字字重：100–900 取最近的整百，0 和范围外的为 `None`（用主题的）。
     pub fn candidate_font_weight(&self) -> Option<u16> {
-        (100..=900)
-            .contains(&self.candidate_font_weight)
-            .then(|| ((self.candidate_font_weight + 50) / 100 * 100).min(900))
+        font_weight(self.candidate_font_weight)
+    }
+
+    /// 设置里的译文字重，取法同上。
+    pub fn annotation_font_weight(&self) -> Option<u16> {
+        font_weight(self.annotation_font_weight)
     }
 
     /// 夹到合法范围的每页候选数。

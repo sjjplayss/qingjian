@@ -6,6 +6,7 @@
 
 pub use qingjian_code as code;
 
+mod blocked_word;
 pub mod calculation;
 pub mod candidate;
 pub mod chaizi;
@@ -23,6 +24,7 @@ pub mod fuzzy;
 pub mod history;
 mod i18n;
 pub mod japanese;
+pub mod misreading;
 pub mod nine_key;
 pub mod otp;
 pub mod panel;
@@ -47,9 +49,10 @@ pub mod zhuyin;
 pub use chinese_glossary::ChineseGlossary;
 pub use custom_phrase::CustomPhrase;
 
+pub use blocked_word::BlockedWord;
 pub use calculation::{CalculationCompletion, calculation_completions, may_end_calculation};
 pub use candidate::{
-    Candidate, CandidateKind, CandidateLayout, CandidateList, Cell, GRID_ROWS, Grid,
+    Candidate, CandidateKind, CandidateLayout, CandidateList, Cell, CharReading, GRID_ROWS, Grid,
     LEARNING_LANGUAGE_OFF, Language, MAX_CELL_EMS, PartOfSpeech, Sense, Translation, blockable,
     differs_from_lead, learning_languages,
 };
@@ -75,6 +78,7 @@ pub use engine::{
 pub use fuzzy::{CustomRule, FuzzyRules};
 pub use history::{DEFAULT_FRESH_SECONDS, InputHistory};
 pub use japanese::RomajiComposer;
+pub use misreading::{MisreadingEntry, MisreadingLineError, MisreadingTable};
 pub use panel::{
     NoPanelHistory, PANEL_COLUMNS, PanelGroup, PanelHistory, PanelSection, PanelUse, SymbolPanel,
     catalog_sections, common_items,

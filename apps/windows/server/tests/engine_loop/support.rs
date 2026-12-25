@@ -14,7 +14,7 @@ pub use qingjian_platform::protocol::{
 pub use qingjian_platform::{
     AppsConfig, DEFAULT_ENGLISH_CANDIDATES_ON_WINDOWS, HighlightKeys, PreeditMode, Scheme,
 };
-pub use qingjian_render::Mode;
+pub use qingjian_render::{Mode, StatusMode};
 pub use qingjian_windows_server::dispatch::{
     CandidateMenu, CandidateMouse, CandidateSink, KeyHintContent, KeyHintView, PanelFrame,
     RenderSettings, StatusEvent, StatusSink, StatusView,
@@ -253,10 +253,9 @@ impl RecordingStatus {
 
 impl StatusSink for RecordingStatus {
     fn show_status(&self, view: StatusView) {
-        let label = match (view.mode.input.as_str(), view.scheme) {
-            ("中", _) if view.zhuyin => "注".to_owned(),
-            ("中", Some(scheme)) => format!("中 · {scheme}"),
-            (input, _) => input.to_owned(),
+        let label = match view.status {
+            StatusMode::Zhuyin => "注".to_owned(),
+            _ => view.mode.input,
         };
         self.0.lock().unwrap().push(Some(label));
     }

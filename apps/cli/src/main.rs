@@ -7,6 +7,7 @@
 
 mod args;
 mod cold;
+mod coverage;
 mod display;
 mod error;
 mod eval;
@@ -61,6 +62,7 @@ fn run() -> Result<(), CliError> {
     engine.set_english_mode(args.english_mode);
     engine.set_chinese_first(args.chinese_first);
     engine.set_spelling_correction(!args.no_spelling_correction);
+    engine.set_misreading_correction(!args.no_misreading_correction);
     engine.set_zero_initial_abbreviation(args.zero_initial_abbreviation);
     engine.set_show_tones(args.show_tones);
     engine.set_emoji_limit(usize::from(args.emoji_limit));
@@ -96,6 +98,10 @@ fn run() -> Result<(), CliError> {
     }
     if args.check_user_words {
         userwords::run(&args, &mut engine)?;
+        return Ok(());
+    }
+    if args.check_char_coverage {
+        coverage::run(&mut engine)?;
         return Ok(());
     }
     if let Some(path) = &args.import_words {
@@ -300,6 +306,10 @@ fn build_engine(args: &Args) -> Result<Engine, CliError> {
     } else {
         Path::new("assets/sample/chars")
     });
+    let misreadings = Path::new("data/generated/misreadings.tsv");
+    if misreadings.is_file() {
+        engine.load_misreadings(misreadings);
+    }
     // 回放按日志逐键重喂：日志里选词之后的退格删的是字母，不是撤回选择
     engine.set_hold_selections(false);
     let general = args
@@ -485,7 +495,7 @@ fn build_engine(args: &Args) -> Result<Engine, CliError> {
     if config.fuzzy.any() {
         tracing::info!(rules = ?config.fuzzy, "fuzzy pinyin enabled");
     }
-    engine.set_blocked_words(config.dictionaries.blocked.clone());
+    engine.set_blocked_words(config.blocked_words.clone());
     engine.set_base_words(config.dictionaries.base);
     engine.set_traditional(config.general.traditional());
     engine.set_fuzzy(config.fuzzy);

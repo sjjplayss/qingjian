@@ -13,6 +13,7 @@ use crate::library::Kind;
 use crate::message::{Message, Popup, ThemeMessage};
 use crate::support::Feature;
 use crate::view::Page;
+use crate::view::pages::appearance::text::follow_label;
 
 const CODE_OFF_KEY: &str = "off";
 
@@ -40,7 +41,7 @@ pub fn anchor(popup: Popup) -> (&'static str, usize) {
         | Popup::GlossRow(..) => "row-action",
         Popup::Choice(local) => return (local, 0),
         Popup::ThemeCard { index, .. } => return ("theme-card", index),
-        Popup::Font => "font",
+        Popup::Font(slot) => return ("font", slot as usize),
         Popup::Scheme => "scheme",
         Popup::Code => "code",
         Popup::AutoPhraseLength => "auto-phrase-length",
@@ -211,15 +212,7 @@ pub fn menu(
         );
     }
     if let Popup::BlockedRow(_, index) = popup {
-        return row_action_menu(
-            ui,
-            page,
-            rect,
-            window,
-            tr("common.edit"),
-            Message::EditBlockedInline(index),
-            Message::DeleteBlockedDirect(vec![index]),
-        );
+        return blocked_row_menu(ui, page, index, rect, window);
     }
     if let Popup::GlossRow(_, index) = popup {
         return row_action_menu(
@@ -249,15 +242,15 @@ pub fn menu(
                     Some(count - 2),
                 )
             }
-            Popup::Font => {
+            Popup::Font(slot) => {
                 let families = page.settings.fonts.as_deref().unwrap_or_default();
-                let labels = std::iter::once(tr("common.follow_theme").to_owned())
+                let labels = std::iter::once(follow_label(&page.settings.config, slot).to_owned())
                     .chain(families.iter().cloned())
                     .collect();
                 let values: Vec<String> = std::iter::once(String::new())
                     .chain(families.iter().cloned())
                     .collect();
-                let active_font = page.settings.config.active_font();
+                let active_font = page.settings.config.active_font(slot);
                 let selected = values.iter().position(|value| value == active_font);
                 ("font", labels, strings(values), selected)
             }
@@ -439,8 +432,11 @@ pub fn menu(
             &page.theme,
             "menu",
             move |index| {
-                if popup == Popup::Font {
-                    Message::SetThemeFont(values[index].as_str().unwrap_or_default().to_owned())
+                if let Popup::Font(slot) = popup {
+                    Message::SetThemeFont(
+                        slot,
+                        values[index].as_str().unwrap_or_default().to_owned(),
+                    )
                 } else {
                     Message::set(section, key, values[index].clone())
                 }
@@ -585,6 +581,41 @@ fn row_action_menu(
     let items = [edit_label, tr("common.delete")];
     let messages = [edit_msg, delete_msg];
     Menu::new(&items, None, rect, window)
+        .build(
+            ui,
+            &page.theme,
+            "menu",
+            move |index| messages[index].clone(),
+            Message::CloseMenu,
+        )
+        .map(Some)
+}
+
+/// 屏蔽词一行的菜单：编辑、两种匹配方式（现在用的那种打勾）、删除。
+fn blocked_row_menu(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    index: usize,
+    rect: (f32, f32, f32, f32),
+    window: (f32, f32),
+) -> Result<Option<NodeId>, RenderError> {
+    let Some(word) = page.settings.config.blocked_words.get(index) else {
+        return Ok(None);
+    };
+    let items = [
+        tr("common.edit"),
+        tr("blocked.match_exact"),
+        tr("blocked.match_contains"),
+        tr("common.delete"),
+    ];
+    let messages = [
+        Message::EditBlockedInline(index),
+        Message::SetBlockedExact(index, true),
+        Message::SetBlockedExact(index, false),
+        Message::DeleteBlockedDirect(vec![index]),
+    ];
+    let selected = if word.exact { 1 } else { 2 };
+    Menu::new(&items, Some(selected), rect, window)
         .build(
             ui,
             &page.theme,

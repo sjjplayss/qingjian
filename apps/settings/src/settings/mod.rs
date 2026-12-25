@@ -29,8 +29,8 @@ use bamboo_slip::{FamilyId, Key, ParentWindow, SvgImage, TableState, TextEdit, U
 use qingjian_download::Downloads;
 use qingjian_download::dicts::DictIndex;
 use qingjian_learning::{FrequencyLearner, HabitEntry, HabitKind};
-use qingjian_platform::{Appearance, Config, phrases_path};
-use qingjian_render::{TextSizes, Theme, ThemeLibrary};
+use qingjian_platform::{Appearance, Config, FontSlot, blocked_words_path, phrases_path};
+use qingjian_render::{TextSizes, TextWeights, Theme, ThemeLibrary, UserFonts};
 
 use crate::jobs::cloud_test::CloudTest;
 use crate::jobs::download::{cache_dir, downloads_dir};
@@ -41,7 +41,7 @@ use crate::jobs::model_index::ModelIndex;
 use crate::jobs::restore::Restore;
 use crate::jobs::update_check::UpdateCheck;
 use crate::library::Library;
-use crate::message::{FieldId, Popup, SizeKind};
+use crate::message::{FieldId, Popup, TextKind};
 use crate::page_id::PageId;
 use crate::phrase_editor::PhraseEditor;
 use crate::search::Search;
@@ -194,7 +194,7 @@ pub struct Settings {
     /// 待二次确认全部清空输入习惯弹窗是否打开。
     pub learned_clear_confirm: bool,
 
-    /// 与 `config.dictionaries.blocked` 一一对应的稳定行 id。
+    /// 与 `config.blocked_words` 一一对应的稳定行 id。
     pub blocked_ids: Vec<u64>,
 
     /// 屏蔽词表格的选区与滚动状态。
@@ -289,7 +289,7 @@ impl Settings {
         }
         // 配置写坏了也要能打开设置：按缺省值显示、每页顶上提示，不然用户连改回来的地方都没有
         let phrases_stamp = file_stamp(&phrases_path(&path));
-        let blocked_stamp = file_stamp(&path);
+        let blocked_stamp = file_stamp(&blocked_words_path(&path));
         let (config, config_error) = match Config::load(&path) {
             Ok(config) => (config, None),
             Err(error) => {
@@ -316,7 +316,7 @@ impl Settings {
                 .collect()
         };
         let phrase_ids = alloc(config.custom_phrases.len(), &mut next_row_id);
-        let blocked_ids = alloc(config.dictionaries.blocked.len(), &mut next_row_id);
+        let blocked_ids = alloc(config.blocked_words.len(), &mut next_row_id);
         let gloss_ids = alloc(chinese_gloss_entries.len(), &mut next_row_id);
         let learning_path = learned::default_learning_path(&path);
         let mut settings = Self {
@@ -430,24 +430,46 @@ impl Settings {
                 general.candidate_font_size.0,
                 general.annotation_font_size.0,
             ))
-            .with_candidate_weight(general.candidate_font_weight())
+            .with_text_weights(self.text_weights())
+    }
+
+    /// 设置里的字重；没写的用主题的。
+    pub fn text_weights(&self) -> TextWeights {
+        let general = &self.config.general;
+        TextWeights {
+            candidate: general.candidate_font_weight(),
+            annotation: general.annotation_font_weight(),
+        }
+    }
+
+    /// 当前主题选的几处字体。
+    pub fn user_fonts(&self) -> UserFonts {
+        let font = |slot| self.config.active_font(slot).to_owned();
+        UserFonts {
+            candidate: font(FontSlot::Candidate),
+            candidate_latin: font(FontSlot::CandidateLatin),
+            annotation: font(FontSlot::Annotation),
+            annotation_latin: font(FontSlot::AnnotationLatin),
+        }
     }
 
     /// 字重框里显示的数：设置里写了用它，没写用主题的。
-    pub fn weight(&self) -> u16 {
+    pub fn weight(&self, kind: TextKind) -> u16 {
         let general = &self.config.general;
-        general
-            .candidate_font_weight()
-            .or_else(|| self.theme(general.theme_id()).theme_weight("candidate"))
+        let (own, name) = match kind {
+            TextKind::Candidate => (general.candidate_font_weight(), "candidate"),
+            TextKind::Annotation => (general.annotation_font_weight(), "annotation"),
+        };
+        own.or_else(|| self.theme(general.theme_id()).theme_weight(name))
             .unwrap_or(400)
     }
 
     /// 字号框里显示的数：设置里写了用它，没写用主题的。
-    pub fn size(&self, kind: SizeKind) -> f32 {
+    pub fn size(&self, kind: TextKind) -> f32 {
         let general = &self.config.general;
         let (own, name) = match kind {
-            SizeKind::Candidate => (general.candidate_font_size, "candidate"),
-            SizeKind::Annotation => (general.annotation_font_size, "annotation"),
+            TextKind::Candidate => (general.candidate_font_size, "candidate"),
+            TextKind::Annotation => (general.annotation_font_size, "annotation"),
         };
         own.get()
             .or_else(|| self.theme(general.theme_id()).theme_size(name))

@@ -146,6 +146,8 @@ impl InputSession {
         self.engine
             .set_spelling_correction(options.spelling_correction);
         self.engine
+            .set_misreading_correction(options.misreading_correction);
+        self.engine
             .set_zero_initial_abbreviation(options.zero_initial_abbreviation);
         self.follow_ups_enabled = options.follow_ups;
         self.candidate_diff_highlight = options.candidate_diff_highlight;
@@ -248,7 +250,13 @@ impl InputSession {
             .into_iter()
             .map(|item| mounted_sig(item.path))
             .collect();
-        self.engine.set_blocked_words(options.blocked.clone());
+        self.engine.set_blocked_words(
+            options
+                .blocked
+                .iter()
+                .filter_map(|word| qingjian_core::BlockedWord::containing(word))
+                .collect(),
+        );
         if wanted == self.dictionaries {
             return;
         }

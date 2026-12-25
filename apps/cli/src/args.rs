@@ -122,6 +122,10 @@ pub struct Args {
     #[arg(long)]
     pub no_spelling_correction: bool,
 
+    /// 关掉常见错音容错与正音标注（配置 `[general] misreading_correction = false`）
+    #[arg(long)]
+    pub no_misreading_correction: bool,
+
     /// 打开零声母简写（配置 `[general] zero_initial_abbreviation = true`）：`aquan` 出安全、`e'liao` 出饵料
     #[arg(long)]
     pub zero_initial_abbreviation: bool,
@@ -326,6 +330,10 @@ pub struct Args {
     /// 将整句评测逐条结果写成 JSONL（含句子、候选和延迟）
     #[arg(long, requires = "eval_text")]
     pub eval_details: Option<PathBuf>,
+
+    /// 按全拼检查已加载词库里每个音节的单字是否都在候选里，缺字或重复就报错退出
+    #[arg(long, conflicts_with_all = ["shuangpin", "nine_key", "fourteen_key", "code", "english_mode"])]
+    pub check_char_coverage: bool,
 
     /// 冷启动字词评测：读取 JSONL，不加载个人配置或个人学习文件
     #[arg(long, requires = "cold_output", conflicts_with_all = ["user_dict", "config", "predict", "replay", "eval_text", "english_mode", "shuangpin", "code", "aux_table", "tune", "fuzzy", "inputs", "neural_async", "mine_log", "check_user_words", "import_words"])]

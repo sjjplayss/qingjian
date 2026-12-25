@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use bamboo_slip::taffy::{Dimension, NodeId, Style};
+use bamboo_slip::taffy::{Dimension, JustifyContent, LengthPercentageAuto, NodeId, Style};
 
 use super::layout_style;
 use super::{Builder, Context};
@@ -56,7 +56,17 @@ impl Builder<'_> {
                         style: text_style,
                     },
                 };
-                self.scene.node(style, visual, &[])?
+                let sized_for = bind.as_deref().map_or(&[][..], |bind| ctx.sized_for(bind));
+                if sized_for.is_empty() {
+                    self.scene.node(style, visual, &[])?
+                } else {
+                    let own = layout.min_width.unwrap_or(0.0) * self.scale;
+                    let width = sized_for
+                        .iter()
+                        .map(|text| self.text.measure(text, &text_style).width)
+                        .fold(own, f32::max);
+                    self.reserved(style, visual, width)?
+                }
             }
             NodeKind::Icon { icon, size, color } => {
                 let size = size * self.scale;
@@ -117,7 +127,7 @@ impl Builder<'_> {
                     let visual = Visual::Text {
                         text: segment.clone(),
                         style: self
-                            .text_style(font, self.color(color, ctx))
+                            .styled(self.theme.annotation_font_ref(font), self.color(color, ctx))
                             .stroked(stroke),
                     };
                     let child = self.scene.node(Style::default(), visual, &[])?;
@@ -130,7 +140,7 @@ impl Builder<'_> {
                 }
                 // 横排等场景保留译文槽位但当前候选无译文时，按字体实际行高占住一行，避免高度跳动（并随用户译文字号缩放）
                 if children.is_empty() && layout.height.is_none() {
-                    let line_height = self.theme.font_ref(font).line_height * self.scale;
+                    let line_height = self.theme.annotation_font_ref(font).line_height * self.scale;
                     let mut strut = Style::default();
                     strut.size.height = Dimension::length(line_height);
                     children.push(self.scene.node(strut, Visual::Group, &[])?);
@@ -147,6 +157,20 @@ impl Builder<'_> {
         };
         self.apply_layer(node, layout, ctx, true);
         Ok(Some(node))
+    }
+
+    /// 至少 `width` 像素宽的一格，内容居中。
+    fn reserved(
+        &mut self,
+        mut style: Style,
+        visual: Visual,
+        width: f32,
+    ) -> Result<NodeId, RenderError> {
+        let content = self.scene.node(Style::default(), visual, &[])?;
+        style.min_size.width = LengthPercentageAuto::length(width);
+        style.justify_content = JustifyContent::CENTER;
+        let style = layout_style::flex(style, Direction::Row);
+        self.scene.node(style, Visual::Group, &[content])
     }
 
     /// 拼音各段 + 行尾留出光标宽度；光标绝对定位在光标前文字的宽度处，最后画、压在字形上。

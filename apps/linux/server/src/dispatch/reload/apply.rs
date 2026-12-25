@@ -20,6 +20,10 @@ impl Router {
                 tracing::info!("custom phrases reloaded");
             }
         }
+        if let Some(words) = prepared.blocked_words {
+            self.engine.set_blocked_words(words);
+            tracing::info!("blocked words reloaded");
+        }
         if let Some(glossary) = prepared.chinese_glossary {
             self.engine.set_chinese_glossary(glossary);
             tracing::info!("chinese glossary reloaded");
@@ -29,8 +33,6 @@ impl Router {
         }
         if let Some(dictionaries) = prepared.dictionaries {
             self.engine.set_extra_dictionaries(dictionaries);
-            self.engine
-                .set_blocked_words(prepared.state.applied_dictionaries.blocked.clone());
             self.engine
                 .set_base_words(prepared.state.applied_dictionaries.base);
         }
@@ -78,6 +80,8 @@ impl Router {
         self.engine
             .set_spelling_correction(config.general.spelling_correction);
         self.engine
+            .set_misreading_correction(config.general.misreading_correction);
+        self.engine
             .set_zero_initial_abbreviation(config.general.zero_initial_abbreviation);
         self.engine
             .set_english_in_chinese(config.general.english_in_chinese);
@@ -101,6 +105,7 @@ impl Router {
         self.engine
             .set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
         self.engine.set_mode_keys(config.shortcut.mode);
+        self.engine.set_blocked_words(config.blocked_words.clone());
         if let Err(error) = self
             .engine
             .set_custom_phrases(config.custom_phrases.clone())

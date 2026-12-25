@@ -34,11 +34,17 @@ pub struct AssemblySpec {
     /// `[dictionaries]` 配置。
     pub dictionaries: DictionariesConfig,
 
+    /// 屏蔽词。
+    pub blocked_words: Vec<qingjian_core::BlockedWord>,
+
     /// 随包辅码码表目录（随包根 `data/generated/codes/`，与 `dicts/` 并列）。
     pub bundled_codes_dir: Option<PathBuf>,
 
     /// 随包年号表（随包根 `data/generated/reigns.tsv`）。
     pub bundled_reigns: Option<PathBuf>,
+
+    /// 随包常见错音纠错表（随包根 `data/generated/misreadings.tsv`）。
+    pub bundled_misreadings: Option<PathBuf>,
 
     /// 随包拆字表与笔顺表的目录（随包根 `data/generated/chars/`，没有就用样例）。
     pub bundled_chars_dir: Option<PathBuf>,
@@ -68,8 +74,10 @@ impl AssemblySpec {
             language_model: None,
             bundled_dicts_dir: None,
             dictionaries: DictionariesConfig::default(),
+            blocked_words: Vec::new(),
             bundled_codes_dir: None,
             bundled_reigns: None,
+            bundled_misreadings: None,
             bundled_chars_dir: None,
             bundled_schemes_dir: None,
             aux_code: AuxCodeConfig::default(),
