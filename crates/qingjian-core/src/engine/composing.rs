@@ -9,6 +9,7 @@ use super::{Engine, RECENT_COMMITS};
 use crate::composition::Composition;
 use crate::engine::keys::{is_raw, looks_like_english_word, unit_len_after, unit_len_before};
 use crate::shortcut;
+use crate::touch_hint::TouchHint;
 use std::time::Instant;
 
 /// 直通字符攒到这么多就先写一条，免得长时间纯英文输入时一条攒得没边。
@@ -34,11 +35,13 @@ impl Engine {
 
     /// 中文标点开着、`c` 又没被指定保持半角时转成的全角标点。
     pub(super) fn full_width_punctuation_of(&mut self, c: char) -> Option<&'static str> {
-        if self.full_width_punctuation && !self.half_width_symbols.contains(&c) {
-            self.punctuation.convert(c)
-        } else {
-            None
+        if !self.full_width_punctuation || self.half_width_symbols.contains(&c) {
+            return None;
         }
+        if !self.half_width_period_after_digit {
+            self.punctuation.forget_digits();
+        }
+        self.punctuation.convert(c)
     }
 
     /// 壳把字符原样透传给应用后告知，用于「数字后的点保持半角」，也记入输入历史与输入日志（攒成一条 `passthrough`）。
@@ -67,6 +70,7 @@ impl Engine {
     /// 上次断开之后有过上屏才往输入日志记一条 `break`，连着失焦几次只记一次。
     pub fn break_chain(&mut self) {
         self.chain.reset();
+        self.punctuation.note_caret_moved();
         self.punctuation.pairs().clear();
         self.recent_commits.clear();
         self.flush_passthrough();
@@ -77,6 +81,12 @@ impl Engine {
                 app: self.application.clone(),
             });
         }
+    }
+
+    /// 壳告知没在组句时按了会挪光标的键（方向键、Tab 等）：之后的 `.` 不再当作跟在数字后面。
+    /// 只管标点，上屏链与成对符号不受影响。
+    pub fn note_caret_moved(&mut self) {
+        self.punctuation.note_caret_moved();
     }
 
     /// 壳告知正在输入的应用（macOS bundle identifier / Windows exe 名），写进输入日志；不知道就给 `None`。
@@ -118,9 +128,8 @@ impl Engine {
     /// 日志里必须能分辨这几种：形码那些行的「拼音」列其实是编码，回放要照着它装配引擎，
     /// 混输的行两边都要装配。形码键单独出现是「只用形码」，不是「全拼 + 形码」。
     pub(super) fn scheme_key(&self) -> String {
-        let phonetic = if let Some(layout) = &self.keypad_shuangpin {
-            // 十四键双拼（十四键小鹤）：与 26 键双拼分开记，回放要照着装配
-            format!("fourteen+{}", layout.key())
+        let phonetic = if self.stroke {
+            "stroke".to_owned()
         } else if self.zhuyin {
             "zhuyin".to_owned()
         } else {
@@ -156,6 +165,7 @@ impl Engine {
     /// 删得比记着的几次上屏加起来还多说明在改别处，全忘掉。
     pub fn note_backspace(&mut self) {
         self.chain.clear_code_words();
+        self.punctuation.note_backspace();
         self.history.pop_char();
         let Some(commit) = self
             .recent_commits
@@ -196,6 +206,11 @@ impl Engine {
     }
 
     pub fn push(&mut self, c: char) {
+        self.push_with_hint(c, None);
+    }
+
+    /// 同 [`Self::push`]，并带上触屏落点提示。
+    pub fn push_with_hint(&mut self, c: char, hint: Option<TouchHint>) {
         // 打了新键：退回成数字的音节不再偏向用户之前选的写法
         self.nine_key_unpinned = None;
         if self.composition.is_empty() {
@@ -212,9 +227,8 @@ impl Engine {
             self.remove_panel_selection();
         }
         self.typing.key(Instant::now());
-        // 进缓冲区的字符也更新「上一个字符是不是数字」：直通了 `3` 再接着打拼音，
-        // 后面的 `.` 不该仍按小数点保持半角（组句中标点会先把候选上屏，见壳的 apply_printable）
-        self.punctuation.note_passthrough(c);
+        // 直通了 `3` 再接着打拼音，后面的 `.` 不按小数点保持半角
+        self.punctuation.note_composing();
         // 中文模式下 Shift+字母（配置 `shift_letter = "compose"` 时才收）：按小写进缓冲区参与匹配
         // （`Cpan` 与 `cpan` 一样出 C盘），原样上屏（回车 / 无候选）时再还原大写。
         // 缺省关：壳把大写字母直接交给应用，根本进不到这里；英文模式与英文直输段（`no-Way`）始终保留原样。
@@ -227,7 +241,7 @@ impl Engine {
         {
             self.composition.push_shifted(c);
         } else {
-            self.composition.push(c);
+            self.composition.push_with_hint(c, hint);
         }
     }
 
@@ -346,8 +360,11 @@ impl Engine {
         self.note_edit();
         let cursor = self.composition.cursor();
         let before = &self.composition.text()[..cursor];
-        let plain =
-            self.raw_mode() || self.expression_mode() || self.question_mode() || self.zhuyin;
+        let plain = self.raw_mode()
+            || self.expression_mode()
+            || self.question_mode()
+            || self.zhuyin
+            || self.stroke;
         let len = unit_len_before(
             before,
             self.shuangpin.is_some(),
@@ -365,8 +382,11 @@ impl Engine {
     pub fn move_cursor_syllable_left(&mut self) -> bool {
         let cursor = self.composition.cursor();
         let before = &self.composition.text()[..cursor];
-        let plain =
-            self.raw_mode() || self.expression_mode() || self.question_mode() || self.zhuyin;
+        let plain = self.raw_mode()
+            || self.expression_mode()
+            || self.question_mode()
+            || self.zhuyin
+            || self.stroke;
         let len = unit_len_before(
             before,
             self.shuangpin.is_some(),
@@ -380,8 +400,11 @@ impl Engine {
     pub fn move_cursor_syllable_right(&mut self) -> bool {
         let cursor = self.composition.cursor();
         let after = &self.composition.text()[cursor..];
-        let plain =
-            self.raw_mode() || self.expression_mode() || self.question_mode() || self.zhuyin;
+        let plain = self.raw_mode()
+            || self.expression_mode()
+            || self.question_mode()
+            || self.zhuyin
+            || self.stroke;
         let len = unit_len_after(
             after,
             self.shuangpin.is_some(),
@@ -485,6 +508,7 @@ impl Engine {
             || self.expression_mode()
             || self.question_mode()
             || self.zhuyin
+            || self.stroke
             || !self.phonetic
             || self.nine_key)
     }
@@ -591,6 +615,7 @@ impl Engine {
     /// 英文模式下模式键是普通字母。
     pub fn expression_mode(&self) -> bool {
         !self.english_mode
+            && !self.stroke
             && !self.has_custom_phrase()
             && self
                 .modes()
@@ -637,6 +662,7 @@ impl Engine {
     /// 英文模式下模式键是普通字母（`un` 是 under 的开头）；英文模式里用 `?` 问字时，壳先 [`Self::set_english_mode`]`(false)` 再推入。
     pub fn question_mode(&self) -> bool {
         !self.english_mode
+            && !self.stroke
             && !self.has_custom_phrase()
             && self
                 .modes()
@@ -646,16 +672,21 @@ impl Engine {
     /// 问字模式下正在敲的还可能是 Unicode 码点（前缀后为空，或到目前为止全是十六进制 / 开头 `+`）：
     /// 此时壳应把数字交给 [`Self::push`] 而不是当选词键。全是字母又拆得出字（`udada`）时数字留给选字。
     pub fn unicode_entry(&self) -> bool {
+        if self.stroke {
+            return false;
+        }
         let text = self.composition.text();
         if !self.modes().is_question(text, self.zhuyin) {
             return false;
         }
         let body = self.modes().question_body(text, self.zhuyin);
         let chaizi_hit = body.bytes().all(|b| b.is_ascii_alphabetic() || b == b'\'')
-            && (crate::chaizi::has_match(body)
-                || self
-                    .shuangpin_chaizi_decoded(body)
-                    .is_some_and(|(decoded, _)| crate::chaizi::has_match(&decoded)));
+            && self.char_tables.get().is_some_and(|table| {
+                table.has_reading_match(body)
+                    || self
+                        .shuangpin_chaizi_decoded(body)
+                        .is_some_and(|(decoded, _)| table.has_reading_match(&decoded))
+            });
         shortcut::could_be_unicode(body) && !chaizi_hit
     }
 

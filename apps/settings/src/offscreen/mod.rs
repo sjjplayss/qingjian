@@ -4,3 +4,7 @@
 mod config_keys;
 mod sample;
 pub mod snapshot;
+#[cfg(test)]
+mod theme_pages;
+#[cfg(test)]
+mod word_pages;

@@ -11,8 +11,10 @@ use crate::layout::build::numeric::NUMERIC_SIDE_SYMBOLS;
 use crate::layout::build::numeric::build_numeric;
 use crate::layout::build::qwerty::build_qwerty;
 use crate::layout::build::shuangpin::build_shuangpin;
+use crate::layout::build::stroke::build_stroke;
 use crate::layout::build::symbols::build_symbols;
 use crate::layout::build::zhuyin::build_zhuyin;
+use crate::layout::half_of_full;
 use crate::session::InputLanguage;
 use bamboo_slip::DirtyRect;
 
@@ -76,6 +78,9 @@ pub struct KeyboardLayout {
 
     /// 面板常用手排布（影响目录面板分类栏、候选展开操作列与各面板表头返回键位置）。
     pub thumb_side: crate::layout::ThumbSide,
+
+    /// 九宫格非组句时左侧栏自定义标点（为空时使用内置默认序列，#1017）。
+    pub nine_key_punct: Vec<String>,
 }
 
 impl KeyboardLayout {
@@ -123,7 +128,7 @@ impl KeyboardLayout {
                 ),
                 None,
             ),
-            KeyboardMode::FourteenKey | KeyboardMode::FourteenShuangpin => (
+            KeyboardMode::FourteenKey => (
                 build_fourteen_key(width_px as f32, kb_top, kb_height, scale, metrics, spec),
                 None,
             ),
@@ -133,6 +138,9 @@ impl KeyboardLayout {
             ),
             KeyboardMode::NineKey => {
                 build_nine_key(width_px as f32, kb_top, kb_height, scale, metrics, spec)
+            }
+            KeyboardMode::Stroke => {
+                build_stroke(width_px as f32, kb_top, kb_height, scale, metrics, spec)
             }
         };
 
@@ -148,6 +156,7 @@ impl KeyboardLayout {
             keys,
             side_bounds,
             thumb_side: spec.thumb_side,
+            nine_key_punct: spec.nine_key_punct.clone(),
         }
     }
 
@@ -219,14 +228,29 @@ impl KeyboardLayout {
             return (Vec::new(), 0.0);
         };
         let (items, is_pinyin): (Vec<String>, bool) = match self.mode {
-            KeyboardMode::NineKey if !pinyin_choices.is_empty() => (pinyin_choices.to_vec(), true),
-            KeyboardMode::NineKey => {
-                let source = if self.metrics.full_width_punct {
-                    &NINE_KEY_SIDE_PUNCT_FULL
+            KeyboardMode::NineKey | KeyboardMode::Stroke if !pinyin_choices.is_empty() => {
+                (pinyin_choices.to_vec(), true)
+            }
+            KeyboardMode::NineKey | KeyboardMode::Stroke => {
+                if self.nine_key_punct.is_empty() {
+                    let source = if self.metrics.full_width_punct {
+                        &NINE_KEY_SIDE_PUNCT_FULL
+                    } else {
+                        &NINE_KEY_SIDE_PUNCT_HALF
+                    };
+                    (source.iter().map(|s| (*s).to_owned()).collect(), false)
                 } else {
-                    &NINE_KEY_SIDE_PUNCT_HALF
-                };
-                (source.iter().map(|s| (*s).to_owned()).collect(), false)
+                    let full = self.metrics.full_width_punct;
+                    let mapped = self
+                        .nine_key_punct
+                        .iter()
+                        .map(|s| match half_of_full(s) {
+                            Some(half) if !full => half.to_string(),
+                            _ => s.clone(),
+                        })
+                        .collect();
+                    (mapped, false)
+                }
             }
             KeyboardMode::Numeric => (
                 NUMERIC_SIDE_SYMBOLS
@@ -237,7 +261,6 @@ impl KeyboardLayout {
             ),
             KeyboardMode::Qwerty
             | KeyboardMode::FourteenKey
-            | KeyboardMode::FourteenShuangpin
             | KeyboardMode::Shuangpin
             | KeyboardMode::Wubi
             | KeyboardMode::Zhuyin

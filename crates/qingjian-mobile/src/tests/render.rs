@@ -192,6 +192,42 @@ fn export_visual_previews() {
         kb.push_voice_level(level);
     }
     save(&mut kb, "15_voice_panel.png");
+
+    // 16) 联想/补全态候选条右端「关闭候选」按钮
+    kb.close_panel();
+    kb.reset_session();
+    kb.set_mode(KeyboardMode::Qwerty);
+    let _ = kb.complete("user@");
+    save(&mut kb, "16_non_composing_close_strip.png");
+
+    // 17) 墨岩浅色主题下长按字母键选择气泡（高亮格白字压深底，#1222）
+    kb.reset_session();
+    kb.set_appearance("slate", false);
+    let (gx, gy) = find_key_center(&kb, |a| matches!(a, KeyAction::Letter { ch: 'g', .. }));
+    let _ = kb.on_touch(TouchEvent {
+        id: 99,
+        phase: TouchPhase::Down,
+        x: gx,
+        y: gy,
+        time_ms: 5000,
+    });
+    let _ = kb.on_tick(5450);
+    save(&mut kb, "17_slate_light_choice_popup.png");
+
+    // 18) 笔画空闲态与组字态（左侧栏高频部首）
+    kb.reset_session();
+    kb.set_appearance("qingjian", false);
+    kb.set_mode(KeyboardMode::Stroke);
+    save(&mut kb, "18_stroke_idle.png");
+
+    let (hx, hy) = find_key_center(&kb, |a| {
+        *a == KeyAction::StrokeKey {
+            code: 'h',
+            digit: '1',
+        }
+    });
+    let _ = tap_at(&mut kb, 100, hx, hy, 6000);
+    save(&mut kb, "19_stroke_composing.png");
 }
 
 #[test]

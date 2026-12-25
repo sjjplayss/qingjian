@@ -14,6 +14,7 @@ import app.qingjian.inputmethod.settings.page.DictionariesActivity
 import app.qingjian.inputmethod.settings.page.GameKeyboardActivity
 import app.qingjian.inputmethod.settings.page.InputSettingsActivity
 import app.qingjian.inputmethod.settings.page.KeyboardSettingsActivity
+import app.qingjian.inputmethod.settings.page.VocabularyActivity
 import app.qingjian.inputmethod.settings.page.VoiceSettingsActivity
 
 /**
@@ -33,6 +34,9 @@ object SearchIndex {
             MainActivity::class.java, R.string.app_name,
             R.string.learning_language_title to R.string.learning_language_note,
         ) + page(
+            VocabularyActivity::class.java, R.string.tab_vocabulary,
+            R.string.vocabulary_record_title to R.string.vocabulary_record_note,
+        ) + page(
             InputSettingsActivity::class.java, R.string.page_input,
             R.string.section_layout to null,
             R.string.spelling_correction_title to R.string.spelling_correction_note,
@@ -41,6 +45,7 @@ object SearchIndex {
             R.string.fuzzy_title to R.string.fuzzy_note,
             R.string.english_candidates_title to R.string.english_candidates_note,
             R.string.full_width_title to R.string.full_width_note,
+            R.string.period_after_digit_title to R.string.period_after_digit_note,
             R.string.pair_punctuation_title to R.string.pair_punctuation_note,
             R.string.english_pair_punctuation_title to R.string.english_pair_punctuation_note,
         ) + page(
@@ -66,6 +71,10 @@ object SearchIndex {
             R.string.key_text_size_title to null,
             R.string.popup_title to R.string.popup_note,
             R.string.arrangement_title to R.string.arrangement_note,
+            R.string.show_period_key_title to R.string.show_period_key_note,
+            R.string.nine_key_punct_title to R.string.nine_key_punct_note,
+            R.string.common_symbols_title to R.string.common_symbols_note,
+            R.string.pin_common_symbols_title to R.string.pin_common_symbols_note,
             R.string.enter_sends_message_title to R.string.enter_sends_message_note,
             R.string.swipe_input_title to R.string.swipe_input_note,
             R.string.flick_symbols_title to R.string.flick_symbols_note,
@@ -126,6 +135,9 @@ object SearchIndex {
             R.string.logs_export_title to R.string.logs_export_short_note,
         ) + page(
             AboutActivity::class.java, R.string.page_about,
+            R.string.about_auto_check to R.string.about_auto_check_note,
+            R.string.about_channel to R.string.about_channel_note,
+            R.string.about_check_update to null,
             R.string.about_local_title to R.string.about_local_note,
             R.string.about_license_title to R.string.about_license_note,
         )

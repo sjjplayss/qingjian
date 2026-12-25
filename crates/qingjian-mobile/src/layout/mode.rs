@@ -27,8 +27,8 @@ pub enum KeyboardMode {
     /// 常用符号子页（中/英文各自对应快捷符号与数字排布，点「返回」或「ABC」回主布局）。
     Symbols,
 
-    /// 十四键双拼键盘：原十四键外观与键面，编码换双拼（默认小鹤，跟随双拼方案设置）。
-    FourteenShuangpin,
+    /// 笔画九宫格键盘（横竖撇点折 + 通配 + 分隔，左侧栏空闲标点、组字高频部首）。
+    Stroke,
 }
 
 impl KeyboardMode {
@@ -43,7 +43,7 @@ impl KeyboardMode {
             5 => Self::Wubi,
             6 => Self::Zhuyin,
             7 => Self::Symbols,
-            8 => Self::FourteenShuangpin,
+            8 => Self::Stroke,
             _ => Self::Qwerty,
         }
     }
@@ -59,7 +59,7 @@ impl KeyboardMode {
             Self::Wubi => 5,
             Self::Zhuyin => 6,
             Self::Symbols => 7,
-            Self::FourteenShuangpin => 8,
+            Self::Stroke => 8,
         }
     }
 
@@ -77,7 +77,7 @@ impl KeyboardMode {
             Self::Shuangpin => Some("SHUANGPIN"),
             Self::Wubi => Some("WUBI"),
             Self::Zhuyin => Some("ZHUYIN"),
-            Self::FourteenShuangpin => Some("FOURTEEN_SHUANGPIN"),
+            Self::Stroke => Some("STROKE"),
             Self::Numeric | Self::Symbols => None,
         }
     }

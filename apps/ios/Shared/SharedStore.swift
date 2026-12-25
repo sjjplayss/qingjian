@@ -46,9 +46,9 @@ enum SharedStore {
         ("NINE_KEY", "九宫格"),
         ("FOURTEEN_KEY", "十四键"),
         ("SHUANGPIN", "双拼"),
-        ("FOURTEEN_SHUANGPIN", "双拼 14 键"),
         ("WUBI", "五笔"),
         ("ZHUYIN", "注音"),
+        ("STROKE", "笔画"),
     ]
 
     /// 输入语言列表。
@@ -120,6 +120,9 @@ enum SharedStore {
     static let leftThumbKey = "qingjian.left_thumb"
     static let arrangementKey = "qingjian.arrangement"
     static let toolbarCsvKey = "qingjian.toolbar_csv"
+    static let nineKeyPunctKey = "qingjian.nine_key_punct"
+    static let commonSymbolsKey = "qingjian.common_symbols"
+    static let pinCommonSymbolsKey = "qingjian.pin_common_symbols"
     static let fullWidthPunctKey = "qingjian.full_width_punct"
     static let englishCandidatesKey = "qingjian.english_candidates"
     static let flickSymbolsKey = "qingjian.flick_symbols"
@@ -131,6 +134,7 @@ enum SharedStore {
     static let flickDeleteByCharEnglishKey = "qingjian.flick_delete_by_char_english"
     static let spaceCursorKey = "qingjian.space_cursor"
     static let longPressUpperKey = "qingjian.long_press_upper"
+    static let showPeriodKeyKey = "qingjian.show_period_key"
     static let shuangpinSchemeKey = "qingjian.shuangpin_scheme"
     static let shuangpinRawPreeditKey = "qingjian.shuangpin_raw_preedit"
     static let shuangpinHintsKey = "qingjian.shuangpin_hints"
@@ -151,6 +155,7 @@ enum SharedStore {
     static let englishMinPositionKey = "qingjian.english_min_position"
     static let chineseFirstKey = "qingjian.chinese_first"
     static let learningKey = "qingjian.learning"
+    static let vocabularyKey = "qingjian.vocabulary"
     static let autoPhraseKey = "qingjian.auto_phrase"
     static let autoPhraseMaxCharsKey = "qingjian.auto_phrase_max_chars"
     static let holdSelectionsKey = "qingjian.hold_selections"

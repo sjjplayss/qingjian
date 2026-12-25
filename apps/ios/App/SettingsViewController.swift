@@ -286,6 +286,7 @@ final class SettingsViewController: UITableViewController {
                 .toggle(title: "中文上屏后下一词联想", get: { SharedStore.followUps }, set: { SharedStore.followUps = $0 }),
                 .toggle(title: "长候选差异字高亮", get: { SharedStore.candidateDiffHighlight }, set: { SharedStore.candidateDiffHighlight = $0 }),
                 .toggle(title: "学习个人输入习惯", get: { SharedStore.learning }, set: { SharedStore.learning = $0 }),
+                .toggle(title: "记录生词本", get: { SharedStore.vocabulary }, set: { SharedStore.vocabulary = $0 }),
                 .picker(
                     title: "候选 Emoji 数量",
                     detail: { SharedStore.emojiCount == 0 ? "关闭" : "\(SharedStore.emojiCount) 个" },
@@ -320,6 +321,8 @@ final class SettingsViewController: UITableViewController {
                 .toggle(title: "拖删时中文逐字", get: { SharedStore.flickDeleteByCharChinese }, set: { SharedStore.flickDeleteByCharChinese = $0 }),
                 .toggle(title: "拖删时英文逐字", get: { SharedStore.flickDeleteByCharEnglish }, set: { SharedStore.flickDeleteByCharEnglish = $0 }),
                 .toggle(title: "空格横滑移动光标", get: { SharedStore.spaceCursor }, set: { SharedStore.spaceCursor = $0 }),
+                .toggle(title: "空格旁显示句号键", get: { SharedStore.showPeriodKey }, set: { SharedStore.showPeriodKey = $0 }),
+                .toggle(title: "固定常用符号顺序", get: { SharedStore.pinCommonSymbols }, set: { SharedStore.pinCommonSymbols = $0 }),
                 .toggle(title: "长按字母默认出大写", get: { SharedStore.longPressUpper }, set: { SharedStore.longPressUpper = $0 }),
             ],
             // Section 4: 剪贴板与通讯录

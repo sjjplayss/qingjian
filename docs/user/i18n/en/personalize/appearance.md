@@ -27,6 +27,23 @@ On macOS, turn on Reduce transparency under System Settings → Accessibility �
 
 To make a theme of your own, see [Custom themes](../advanced/custom-themes.md); once you've added a finished theme, reopen Settings and it appears among the theme cards.
 
+### Download themes
+
+设置 → 外观 → 获取更多主题 (Settings → Appearance → Get More Themes) lists the themes on the [website](https://qingjian.app/themes), so you can download them without opening a browser.
+
+- **Find a theme**: search by name, author or description, or filter by style. Click a cover for larger pictures of the horizontal and vertical layouts, symbol panel, key hints and status bar, in light and dark.
+- **Download**: click 下载 (Download). The theme is applied as soon as it's downloaded; a line above the list lets you go back with 撤销 (Undo).
+- **Update**: when installed themes have new versions, the 获取更多主题 row shows how many. Inside, those themes come first; click 更新 (Update). Themes are never updated automatically.
+- **Needs a newer Qingjian**: if a theme says 需要 0.4.2+ (Needs 0.4.2+) or similar, update Qingjian before downloading it.
+
+The `.qjt` package is requested from Gitee and GitHub at the same time, downloaded from whichever answers first, and checked against its checksum.
+To install a package someone sent you, click 导入主题 (Import theme).
+
+### Remove themes
+
+Right-click a theme card and choose 移除 (Remove); 查看详情 (Details) has the same button. Built-in themes can't be removed.
+Downloaded themes are removed right away and can be downloaded again; themes you imported yourself ask for confirmation first. Removing the theme in use switches back to 青简绿.
+
 ## Layout
 
 - **Vertical or horizontal**: vertical shows one candidate per row; horizontal puts the candidates in one row, with only the highlighted candidate's gloss on a separate line below and the page number at the end of the row.
@@ -40,13 +57,15 @@ On macOS and Windows, in horizontal layout, you can tick 横排时 ↑ / ↓ 展
 
 - `↑` / `↓` expand the row into a grid of 6 rows (one row per page of candidates) and move to the previous or next row at the same time; pressing `↑` on the first row returns to the first candidate.
 - `←` / `→` move between candidates (also when not expanded); after `←` reaches the first candidate, pressing it again moves the pinyin cursor, and once `→` brings the cursor back to the end it moves between candidates again.
-- Number keys pick within the row the highlight is on; when the highlight moves past the top or bottom edge of the grid it scrolls by row, and paging keys turn a whole screen.
+- Number keys pick within the row the highlight is on; when the highlight moves past the top or bottom edge of the grid it scrolls by row, and paging keys turn a whole screen by default.
 - Once expanded, the window keeps its size for the rest of that input; candidates longer than four characters are cut off with "…" in their cell. Type more pinyin or press `Esc` to collapse back to one row.
 
 When unticked, keys in horizontal layout work as in vertical layout: `↑` / `↓` move the highlight one at a time and `←` / `→` move the pinyin cursor.
 
-A second tick box, 横排时翻页键也展开成多行 (Paging keys also expand to rows in horizontal layout) (unticked by default), is for people who would rather not reach for the arrow keys: when ticked, in horizontal layout the paging keys (main paging keys such as `-` `=`, any extra paging keys you ticked, `PageUp` / `PageDown`, `Tab` / `Shift + Tab`, clicking the arrows beside the page number, and on Windows scrolling the wheel over the candidates) expand the row into the grid like `↓` and move to the next (or previous) row; once expanded, each press turns a whole screen.
+A second tick box, 横排时翻页键也展开成多行 (Paging keys also expand to rows in horizontal layout) (unticked by default), is for people who would rather not reach for the arrow keys: when ticked, in horizontal layout the paging keys (main paging keys such as `-` `=`, any extra paging keys you ticked, `PageUp` / `PageDown`, `Tab` / `Shift + Tab`, clicking the arrows beside the page number, and on Windows scrolling the wheel over the candidates) expand the row into the grid like `↓` and move to the next (or previous) row; once expanded, each press turns a whole screen by default.
 Once expanded, `↑` `↓` `←` `→` move as in the grid described above, whether or not 横排时 ↑ / ↓ 展开成多行 is ticked.
+
+To step one row at a time with paging keys once the grid is expanded instead of jumping a whole screen, also tick 矩阵展开后翻页键逐行移动（不翻整屏） (Page keys step one row at a time when expanded) (unticked by default; available on macOS and Windows when in horizontal layout with either expansion option ticked, controlled by `[general] grid_page_keys_by_row`).
 
 ## Showing tones on the pinyin line
 

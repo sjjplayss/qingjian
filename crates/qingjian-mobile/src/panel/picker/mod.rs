@@ -43,12 +43,6 @@ pub(in crate::panel) const PICKER_CHOICES: [PickerChoice; 9] = [
         label: "双拼",
     },
     PickerChoice {
-        target: PickerTarget::Chinese(KeyboardMode::FourteenShuangpin),
-        glyph: "双",
-        keys: "14",
-        label: "双拼 14 键",
-    },
-    PickerChoice {
         target: PickerTarget::Chinese(KeyboardMode::Wubi),
         glyph: "五",
         keys: "86",
@@ -59,6 +53,12 @@ pub(in crate::panel) const PICKER_CHOICES: [PickerChoice; 9] = [
         glyph: "ㄅ",
         keys: "",
         label: "注音 大千",
+    },
+    PickerChoice {
+        target: PickerTarget::Chinese(KeyboardMode::Stroke),
+        glyph: "笔",
+        keys: "5",
+        label: "笔画",
     },
     PickerChoice {
         target: PickerTarget::English,

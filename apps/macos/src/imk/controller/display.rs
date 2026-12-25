@@ -105,9 +105,11 @@ impl QingjianInputController {
     /// 记下光标位置并按会话状态重画候选窗口；高亮换了切法不同的候选时 marked text 跟着换。
     pub(super) fn render(&self, client: TextClient<'_>) {
         let anchor = client.caret_rect();
+        let client_level = client.window_level();
         let marked = host::with(|h| {
             let marked = h.follow_highlight().filter(|_| h.preedit_mode.inline());
             h.anchor = anchor;
+            h.set_client_window_level(client_level);
             h.render();
             marked
         })
@@ -338,7 +340,7 @@ impl QingjianInputController {
     /// 翻页，高亮落到新页第一项。已在首页 / 末页时不动。
     pub(super) fn turn_page(&self, delta: isize, client: TextClient<'_>) -> bool {
         let turned = host::with(|h| {
-            // 矩阵展开着：翻页键一次翻一屏；开了「翻页键展开」（`[general] grid_page_keys`）时单行先展开、高亮移到上 / 下一行
+            // 矩阵展开着：翻页键默认一次翻一屏（开了 `[general] grid_page_keys_by_row` 时逐行移动）；开了「翻页键展开」（`[general] grid_page_keys`）时单行先展开、高亮移到上 / 下一行
             if h.session.grid.is_none() && h.page_keys_expand() {
                 let before = h.session.highlighted;
                 // 展开本身也要重画，但高亮没挪就不算翻过页
@@ -349,7 +351,11 @@ impl QingjianInputController {
                 return redraw;
             }
             let turned = if h.session.grid.is_some() {
-                h.session.move_screens(delta)
+                if h.grid_page_keys_by_row {
+                    h.session.move_rows(delta)
+                } else {
+                    h.session.move_screens(delta)
+                }
             } else {
                 h.session.turn_page(delta)
             };

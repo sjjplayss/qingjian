@@ -58,6 +58,7 @@ extension SharedStore {
             "learning_language": learningLanguage,
             "traditional_variant": traditionalVariant,
             "learning": learning,
+            "vocabulary": vocabulary,
             "auto_phrase": autoPhrase,
             "auto_phrase_max_chars": autoPhraseMaxChars,
             "hold_selections": holdSelections,
@@ -90,7 +91,7 @@ extension SharedStore {
             return 5
         case "ZHUYIN":
             return 6
-        case "FOURTEEN_SHUANGPIN":
+        case "STROKE":
             return 8
         default:
             return 0

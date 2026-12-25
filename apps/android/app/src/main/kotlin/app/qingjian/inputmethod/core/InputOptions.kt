@@ -12,6 +12,8 @@ import org.json.JSONObject
 data class InputOptions(
     val fuzzy: Set<String> = emptySet(),
     val fullWidthPunctuation: Boolean = true,
+    /** 数字后的点保持半角（PC 的 `[general] half_width_period_after_digit`）。 */
+    val halfWidthPeriodAfterDigit: Boolean = true,
     /** 成对符号（#928）：中文与日文键盘一份、英文键盘一份，同 PC 的 `pair_punctuation` / `english_pair_punctuation`。 */
     val pairPunctuation: Boolean = true,
     val englishPairPunctuation: Boolean = false,
@@ -24,6 +26,8 @@ data class InputOptions(
     val traditionalVariant: String = SettingChoices.defaultTraditionalVariant,
     /** 学习输入习惯：关了不再记新的，已学的照常参与排序。 */
     val learning: Boolean = true,
+    /** 记录生词本：关了候选旁仍显示译词，不再记新词与例句。 */
+    val vocabulary: Boolean = true,
     val autoPhrase: Boolean = true,
     val autoPhraseMaxChars: Int = 4,
     /** 打开的随包领域词库（文件名不含扩展名）。 */
@@ -50,6 +54,7 @@ data class InputOptions(
     fun toJson(): String = JSONObject()
         .put("fuzzy", JSONArray(SettingChoices.fuzzy.map { it.key }.filter { it in fuzzy }))
         .put("full_width_punctuation", fullWidthPunctuation)
+        .put("half_width_period_after_digit", halfWidthPeriodAfterDigit)
         .put("pair_punctuation", pairPunctuation)
         .put("english_pair_punctuation", englishPairPunctuation)
         .put("english_in_chinese", englishInChinese)
@@ -59,6 +64,7 @@ data class InputOptions(
         .put("learning_language", learningLanguage)
         .put("traditional_variant", traditionalVariant)
         .put("learning", learning)
+        .put("vocabulary", vocabulary)
         .put("auto_phrase", autoPhrase)
         .put("auto_phrase_max_chars", autoPhraseMaxChars.coerceIn(2, 10))
         .put("domains", JSONArray(domains.sorted()))

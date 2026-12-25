@@ -17,8 +17,9 @@ impl Engine {
         let Some(cursor) = text_cursor(
             query,
             index,
-            self.shuangpin.is_some() || self.keypad_shuangpin.is_some(),
+            self.shuangpin.is_some(),
             self.nine_key,
+            self.stroke,
         ) else {
             return false;
         };
@@ -37,7 +38,13 @@ impl Engine {
     }
 }
 
-fn text_cursor(query: &Query, index: usize, shuangpin: bool, nine_key: bool) -> Option<usize> {
+fn text_cursor(
+    query: &Query,
+    index: usize,
+    shuangpin: bool,
+    nine_key: bool,
+    stroke: bool,
+) -> Option<usize> {
     if query.correction.is_some() || query.aux.is_some() {
         return None;
     }
@@ -50,7 +57,7 @@ fn text_cursor(query: &Query, index: usize, shuangpin: bool, nine_key: bool) -> 
     let typed = &marked[held..];
     let at = index - held;
     let text = query.text.as_str();
-    if shuangpin && query.shuangpin_raw_preedit {
+    if stroke || (shuangpin && query.shuangpin_raw_preedit) {
         return Some(
             text.char_indices()
                 .nth(at)
@@ -58,8 +65,6 @@ fn text_cursor(query: &Query, index: usize, shuangpin: bool, nine_key: bool) -> 
         );
     }
     match (query.decoded_keys, shuangpin) {
-        // 双拼并键（十四键小鹤）两码一音节，按音节对，不按字母对
-        _ if nine_key && shuangpin => Some(syllable_cursor(text, typed, at)),
         (false, _) => Some(letter_cursor(text, typed, at)),
         _ if nine_key => Some(letter_cursor(text, typed, at)),
         (true, true) => Some(syllable_cursor(text, typed, at)),

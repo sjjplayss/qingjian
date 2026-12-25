@@ -44,21 +44,24 @@ All settings are kept in one TOML text file, `config.toml`, with a note for ever
 | `[general] traditional_variant` | 候选 → 输出字形 (Candidates → Output characters) | `off`, `taiwan`, `hongkong`, `standard`; `traditional = true` from 0.2.1 and earlier is read as `taiwan` |
 | `[general] emoji`, `kaomoji`, `symbols` | 候选 → emoji / 颜文字 / 符号 (Candidates → emoji / Kaomoji / Symbols) | `0`–`3`, default 3 / 1 / 1; the older `emoji = true / false` means 3 / 0 |
 | `[general] learning` | 候选 → 学习输入习惯 (Candidates → Learn typing habits) | `true` / `false` |
+| `[general] vocabulary` | 生词本 → 记录生词本 (Vocabulary book → Record to vocabulary book) | `true` (default) / `false`: off stops recording new words; glosses still show beside candidates |
 | `[general] learning_language` | 候选 → 译文 (Candidates → Gloss) | `off` hides glosses |
 | `[general] english_in_chinese` | 候选 → 打拼音时也给英文词 (Candidates → English words while typing pinyin) | `true` / `false` |
 | `[general] english_max_in_chinese` | 候选 → 英文候选最多几个 (Candidates → Maximum English candidates) | `1`–`4`, default `4` |
 | `[general] english_min_position` | 候选 → 英文词从第几位排 (Candidates → Start English words at position) | `1`–`9`, default `1` (no limit) |
 | `[general] candidate_diff_highlight` | 外观 → 候选差异字高亮 (Appearance → Highlight differing characters) | `true` (default) / `false`; colours differing characters in 4+ character choices; off shows every candidate in one colour (macOS, Windows, Qingjian renderer) |
 | `[model] enabled` | 候选 → 本地整句模型 (Candidates → Local sentence model) | `true` / `false` (default) |
-| `[model] name`, `zhiyi_model`, `zhiyi_tier` | 实验功能 (Experimental features) → which model, Zhiyi tier, Zhiyi performance mode | `name`: `tongbian` (default), `zhiyi`; if the chosen model isn't downloaded, no model is used (an old `zhiwei` reads as `tongbian`). `zhiyi_model`: `zhiyi-flash` (Zhiyi Flash, recommended), `zhiyi-feather` (Zhiyi Feather), `zhiyi-pumpkin` (Zhiyi Pumpkin); legacy `zhiyi` (1.4V2-Long-L12, deprecated) remains compatible. `zhiyi_tier`: `auto` (macOS: `accurate` on AC, `balanced` on battery, `saver` in Low Power Mode; falls back to `balanced` on other platforms), `saver`, `balanced` (default), `accurate` |
+| `[model] name`, `zhiyi_model`, `zhiyi_tier` | 实验功能 (Experimental features) → which model, Zhiyi tier, Zhiyi performance mode | `name`: `tongbian` (default), `zhiyi`; if the chosen model isn't downloaded, no model is used (an old `zhiwei` reads as `tongbian`). `zhiyi_model`: `zhiyi-feather` (Zhiyi Feather, recommended), `zhiyi-flash` (Zhiyi Flash), `zhiyi-pumpkin` (Zhiyi Pumpkin); legacy `zhiyi` (1.4V2-Long-L12, deprecated) remains compatible. `zhiyi_tier`: `auto` (macOS: `accurate` on AC, `balanced` on battery, `saver` in Low Power Mode; falls back to `balanced` on other platforms), `saver`, `balanced` (default), `accurate` |
 | `[model] context_memory_seconds` | Configuration file only | When an app doesn't share the text before the cursor, how long what you just typed counts as context; default 60, 0 means always |
 | `[general] english_mode` | 输入法切换 → 英文模式 (Input Method Switching → English mode) | `false` keeps it in Chinese |
 | `[shortcut] switch_mode` | 输入法切换 → 切换键 (Input Method Switching → Switch key) | A list, such as `["shift", "control"]` |
 | `[general] default_english`, `remember_mode_per_app` | 输入法切换 → 默认英文模式, 按应用记住中英模式 (Input Method Switching → Start in English mode, Remember mode per app) | `true` / `false` |
 | `[general] shift_letter` | 输入法切换 → Shift + 字母 (Input Method Switching → Shift + letter) | `passthrough` (to the app, default) or `compose` (join the input) |
 | `[general] zero_initial_abbreviation` | 输入 → 零声母简写 (Input → Zero-initial abbreviations) | `true` / `false` (default off). 全拼下零声母音节用一个字母代表 (In full pinyin a zero-initial syllable may be typed with one letter): `aquan` 出「安全」、`e'liao` 出「饵料」. Off, segmentation is exactly as without this option |
+| `[general] half_width_period_after_digit` | 输入法切换 → 数字后的句点保持半角 (Input Method Switching → Keep periods after digits half-width) | `true` (default) / `false`; when off, `.` after a digit gives 。 too |
 | `[general] punct_commits` | 输入法切换 → 标点先上屏候选 (Input Method Switching → Punctuation commits the candidate first) | `true` / `false` |
 | `[general] preedit` | 外观 → 拼音显示位置 (Appearance → Pinyin position) | `both`, `inline`, `window` |
+| `[general] grid_page_keys_by_row` | 外观 → 矩阵展开后翻页键逐行移动（不翻整屏） (Appearance → Page keys step one row at a time when expanded) | `true` / `false` (default); once the horizontal grid is expanded, paging keys move one row at a time instead of turning a whole screen (macOS, Windows) |
 | `[general] page_keys` | 快捷键 → 翻页键 (Shortcuts → Paging keys) | `"[]"`, `",."`, `"-="` |
 | `[shortcut] extra_page_keys` | 快捷键 → 额外翻页键 (Shortcuts → Extra paging keys) | A list, such as `["[]", ",.", "-="]`; empty by default |
 | `[shortcut] highlight_keys` | 快捷键 → 高亮移动键 (Shortcuts → Highlight keys) | Up/down or left/right |

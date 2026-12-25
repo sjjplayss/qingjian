@@ -71,6 +71,8 @@ impl Router {
             .set_shift_letter_compose(config.general.shift_letter.compose());
         self.engine.set_learning(config.general.learning);
         self.engine
+            .set_vocabulary_enabled(config.general.vocabulary);
+        self.engine
             .set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
         self.engine.set_chinese_first(config.general.chinese_first);
         self.engine
@@ -92,6 +94,8 @@ impl Router {
         self.engine.set_traditional(config.general.traditional());
         self.engine
             .set_half_width_symbols(&config.general.half_width_symbols);
+        self.engine
+            .set_half_width_period_after_digit(config.general.half_width_period_after_digit);
         self.engine
             .set_calendar_shortcuts(config.general.calendar_shortcuts);
         self.engine

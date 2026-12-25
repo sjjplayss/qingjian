@@ -57,6 +57,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         language_model: LanguageModelFiles::find(&root.join("data/generated")),
         bundled_dicts_dir: Some(root.join("data/generated/dicts")),
         bundled_reigns: paths::generated(&root, "reigns.tsv"),
+        bundled_chars_dir: ["data/generated/chars", "assets/sample/chars"]
+            .into_iter()
+            .map(|dir| root.join(dir))
+            .find(|dir| dir.is_dir()),
         dictionaries: config.dictionaries.clone(),
         user: Some(user.clone()),
         input_log: config.general.input_log,
@@ -79,6 +83,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     engine.set_context_memory(config.model.context_memory_seconds);
     engine.set_shift_letter_compose(config.general.shift_letter.compose());
     engine.set_learning(config.general.learning);
+    engine.set_vocabulary_enabled(config.general.vocabulary);
     engine.set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
     engine.set_chinese_first(config.general.chinese_first);
     engine.set_spelling_correction(config.general.spelling_correction);

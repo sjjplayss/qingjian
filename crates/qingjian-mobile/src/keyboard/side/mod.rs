@@ -6,7 +6,6 @@ use bamboo_slip::{TouchEvent, TouchPhase};
 
 use crate::gesture::TouchOutcome;
 use crate::keyboard::MobileKeyboard;
-use crate::keyboard::action::side_punctuation_half;
 use crate::keyboard::fling::target::FlingTarget;
 use crate::keyboard::side::drag::SideDrag;
 use crate::keyboard::update_scroll_velocity;
@@ -97,12 +96,13 @@ impl MobileKeyboard {
                 ) {
                     haptic = true;
                     if slot.is_pinyin {
-                        self.session.pin_pinyin(&slot.label);
+                        if self.mode == crate::layout::KeyboardMode::Stroke {
+                            self.session.apply_stroke_radical(&slot.label);
+                        } else {
+                            self.session.pin_pinyin(&slot.label);
+                        }
                     } else {
-                        let text = match side_punctuation_half(&slot.label) {
-                            Some(half) => self.session.punctuate(half),
-                            None => slot.label.clone(),
-                        };
+                        let text = self.session.side_symbol(&slot.label);
                         commands.extend(self.session.commit_symbol(&text));
                     }
                     self.gesture.reset_candidate_scroll();

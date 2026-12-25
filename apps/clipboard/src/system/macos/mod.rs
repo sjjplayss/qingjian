@@ -1,5 +1,6 @@
 //! 和 macOS 打交道的部分：后台线程轮询剪贴板，主线程上收全局快捷键、挂菜单栏图标，读写系统剪贴板，粘贴回原来的程序，霓虹灯的窗口。
 
+mod accessibility;
 mod autostart;
 mod ffi;
 mod hotkey;
@@ -20,7 +21,7 @@ use std::path::PathBuf;
 pub use listener::{Watch, spawn_listener};
 pub(crate) use neon_strips::{Strips, animations_on, should_hide};
 pub use paste::{copy, paste, refocus};
-pub use pasteboard::write_payload;
+pub use pasteboard::{own_write_is_current, write_payload};
 pub use source::load_icon;
 
 /// 锁住本用户唯一的锁文件；已经开着一个时为 `false`。文件不关，进程退出时系统收回锁。

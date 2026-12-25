@@ -1,22 +1,21 @@
 //! 双拼键位提示窗口：候选窗旁一块不抢焦点、点击穿透的面板，键盘由 `qingjian-render` 画成位图贴上去。
 //! 跟着候选窗显示与收起（[`super::CandidateWindow`] 管），透明度设在窗口上，拖滑条不用重画。
 
-mod place;
-
 use std::cell::Cell;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    NSBackingStoreType, NSColor, NSImageView, NSPanel, NSWindowStyleMask,
+    NSBackingStoreType, NSColor, NSImageView, NSPanel, NSWindowLevel, NSWindowStyleMask,
 };
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
+use qingjian_platform::placement::{KEY_HINT_GAP, KeyHintSide, beside_candidates};
 use qingjian_render::{FontLibrary, Keyboard, Renderer, Theme};
 
 use super::bitmap::{bounds, family_files, to_image};
+use super::screen_rect::{from_ns, to_ns};
 use super::window::{POPUP_MENU_LEVEL, collection_behavior};
-use place::Side;
 
 pub struct KeyHintPanel {
     /// 面板本体。不在当前 Space 时整个换新，同候选窗。
@@ -32,6 +31,9 @@ pub struct KeyHintPanel {
 
     appearance: Option<Retained<NSAppearance>>,
 
+    /// 当前面板层级（跟候选窗同步）；换面板时要沿用。
+    level: NSWindowLevel,
+
     /// 窗口不透明度（0–1）。
     opacity: f64,
 
@@ -39,7 +41,7 @@ pub struct KeyHintPanel {
     zoom: f32,
 
     /// 这一段显示里用的那一侧，收起时忘掉；下次显示先试它，键盘不随光标左右跳。
-    side: Cell<Option<Side>>,
+    side: Cell<Option<KeyHintSide>>,
 
     mtm: MainThreadMarker,
 }
@@ -47,13 +49,14 @@ pub struct KeyHintPanel {
 impl KeyHintPanel {
     pub fn new(mtm: MainThreadMarker) -> Self {
         let image = NSImageView::new(mtm);
-        let panel = build_panel(mtm, &image);
+        let panel = build_panel(mtm, &image, POPUP_MENU_LEVEL);
         Self {
             panel,
             image,
             renderer: None,
             theme: Theme::light(),
             appearance: None,
+            level: POPUP_MENU_LEVEL,
             opacity: 1.0,
             zoom: 1.0,
             side: Cell::new(None),
@@ -80,19 +83,22 @@ impl KeyHintPanel {
             }
         };
         let bounds = bounds(&rendered);
-        let placed = place::place(
-            bounds.content.size,
-            candidate,
-            caret,
-            screen,
+        let size = bounds.content.size;
+        let placed = beside_candidates(
+            (size.width, size.height),
+            from_ns(candidate),
+            from_ns(caret),
+            from_ns(screen),
+            KEY_HINT_GAP,
             self.side.get(),
         );
-        let Some((content, side)) = placed else {
+        let Some((rect, side)) = placed else {
             tracing::debug!(?candidate, ?caret, "键位提示放不下，这次不显示");
             self.hide();
             return;
         };
         self.side.set(Some(side));
+        let content = to_ns(rect).origin;
         let origin = NSPoint::new(
             content.x - bounds.content.origin.x,
             content.y - bounds.content.origin.y,
@@ -133,6 +139,14 @@ impl KeyHintPanel {
         self.appearance = appearance;
     }
 
+    pub fn set_level(&mut self, level: NSWindowLevel) {
+        if self.level == level {
+            return;
+        }
+        self.level = level;
+        self.panel.setLevel(level);
+    }
+
     fn renderer(&mut self) -> Option<&mut Renderer> {
         let theme = &self.theme;
         self.renderer
@@ -170,7 +184,7 @@ impl KeyHintPanel {
         }
         let frame = self.panel.frame();
         self.panel.orderOut(None);
-        let panel = build_panel(self.mtm, &self.image);
+        let panel = build_panel(self.mtm, &self.image, self.level);
         panel.setAppearance(self.appearance.as_deref());
         panel.setAlphaValue(self.opacity);
         panel.setFrame_display(frame, true);
@@ -180,7 +194,11 @@ impl KeyHintPanel {
 }
 
 /// 无边框、不抢焦点、透明背景、点击穿透；阴影由主题画进位图，系统阴影关掉。
-fn build_panel(mtm: MainThreadMarker, image: &NSImageView) -> Retained<NSPanel> {
+fn build_panel(
+    mtm: MainThreadMarker,
+    image: &NSImageView,
+    level: NSWindowLevel,
+) -> Retained<NSPanel> {
     let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
         mtm.alloc::<NSPanel>(),
         NSRect::new(NSPoint::ZERO, NSSize::new(200.0, 100.0)),
@@ -195,7 +213,7 @@ fn build_panel(mtm: MainThreadMarker, image: &NSImageView) -> Retained<NSPanel> 
     panel.setIgnoresMouseEvents(true);
     panel.setHidesOnDeactivate(false);
     panel.setCollectionBehavior(collection_behavior());
-    panel.setLevel(POPUP_MENU_LEVEL);
+    panel.setLevel(level);
     panel.setContentView(Some(image));
     panel
 }

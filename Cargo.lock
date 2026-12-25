@@ -4061,6 +4061,7 @@ dependencies = [
  "qingjian-predict",
  "qingjian-render",
  "qingjian-translate",
+ "qingjian-update",
  "qingjian-voice",
  "serde",
  "serde_json",
@@ -4264,6 +4265,7 @@ dependencies = [
  "jiff",
  "qingjian-core",
  "qingjian-dictionary",
+ "qingjian-format",
  "qingjian-translate",
  "serde",
  "serde_json",
@@ -4330,6 +4332,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-core-text",
  "objc2-foundation 0.3.2",
  "objc2-input-method-kit",
@@ -4356,6 +4359,7 @@ name = "qingjian-mobile"
 version = "0.1.1"
 dependencies = [
  "bamboo-slip",
+ "image",
  "jiff",
  "qingjian-clipboard-sync",
  "qingjian-core",
@@ -4508,6 +4512,7 @@ version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
+ "qingjian-download",
  "qingjian-platform",
  "reqwest",
  "serde",

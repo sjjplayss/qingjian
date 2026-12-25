@@ -10,7 +10,6 @@ mod candidates;
 mod command;
 mod indicator_menu;
 mod layered;
-mod monitor;
 mod painter;
 mod panel;
 mod status;
@@ -154,8 +153,10 @@ impl CandidateSink for UiHandle {
         self.post(UiCommand::TranslationEditor { offset, current });
     }
 
-    fn close_menu(&self) {
+    fn close_menu(&self) -> bool {
+        let was_open = candidates::take_menu_open();
         self.post(UiCommand::MenuClose);
+        was_open
     }
 
     fn reversed(&self) -> bool {

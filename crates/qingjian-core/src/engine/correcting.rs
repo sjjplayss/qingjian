@@ -1,15 +1,20 @@
 //! 整段拼写纠错：找一处编辑的纠正并按个人敲错表打折。
 
-use crate::engine::Learner;
 use crate::engine::keys::reads_as_typed;
+use crate::engine::{Learner, TIED_SEGMENTATIONS};
+use crate::sentence::Conversion;
 use crate::shuangpin::{Layout, shuangpin_adjacent};
-use crate::{Correction, Engine, correction, parser};
+use crate::touch_hint::TouchHint;
+use crate::{Correction, Engine, Segmentation, correction, parser};
+
+/// 原样读得通时，按落点提示纠正后要比原样多出的得分（nat）。
+const SPATIAL_EDGE_WIN_MARGIN: f64 = 0.5;
 
 impl Engine {
     /// 这段作用域生效的拼写纠正（带缓存）：拼音不像话、用户没对它回车原样上屏过、
     /// 且一处编辑后能凑出至少一个两音节词时，取整句转换得分最高的那个纠正。
     pub(super) fn active_correction(&self, scope: &str) -> Option<Correction> {
-        if self.zhuyin || self.nine_key {
+        if self.zhuyin || self.nine_key || self.stroke {
             return None;
         }
         // 形码敲的是字根编码，不是拼音；混输下码长以内可能是编码，超过码长才只剩拼音
@@ -18,7 +23,9 @@ impl Engine {
         {
             return None;
         }
-        if let Some((cached_scope, cached)) = self.correction_cache.borrow().as_ref()
+        let has_hints = self.composition.has_touch_hints();
+        if !has_hints
+            && let Some((cached_scope, cached)) = self.correction_cache.borrow().as_ref()
             && cached_scope == scope
         {
             return cached.clone();
@@ -28,7 +35,9 @@ impl Engine {
         } else {
             self.find_correction(scope)
         };
-        *self.correction_cache.borrow_mut() = Some((scope.to_owned(), found.clone()));
+        if !has_hints {
+            *self.correction_cache.borrow_mut() = Some((scope.to_owned(), found.clone()));
+        }
         found
     }
 
@@ -61,8 +70,11 @@ impl Engine {
                 .units()
                 .iter()
                 .all(|u| !u.complete && !u.is_separator());
-        // 正常双拼（整段完整，或只有末尾 1 键在等韵母）直接放行，零开销零误伤
+        // 正常双拼（整段完整，或只有末尾 1 键在等韵母）照原样读；整段完整又有落点提示的只试那一键
         if orig.tail().is_empty() && !pure_initials {
+            if orig.is_complete() && self.composition.has_touch_hints() {
+                return self.find_shuangpin_spatial_edge_correction(scope, layout, &orig);
+            }
             return None;
         }
 
@@ -158,6 +170,7 @@ impl Engine {
             variants.retain(|(_, _, s)| s.incomplete_count() == 0);
         }
 
+        let hints = self.composition.scope_touch_hints();
         let mut best: Option<(f64, f64, Correction)> = None;
         for (edit, corrected, segmentation) in variants {
             let Some(conversion) = self.convert_sentence(&segmentation.patterns(), false) else {
@@ -167,8 +180,15 @@ impl Engine {
                 continue;
             }
             let transpose = matches!(edit, correction::Edit::Transpose { .. });
-            let score = conversion.score - self.typo_costs.correction_cost(transpose, 0);
-            let undiscounted = conversion.score - self.typo_costs.correction_cost(false, 0);
+            let spatial = spatial_edit_cost(&edit, &corrected, hints);
+            let mut cost = self.typo_costs.correction_cost(transpose, 0);
+            let mut undiscounted_cost = self.typo_costs.correction_cost(false, 0);
+            if let Some(s) = spatial {
+                cost = cost.min(s);
+                undiscounted_cost = undiscounted_cost.min(s);
+            }
+            let score = conversion.score - cost;
+            let undiscounted = conversion.score - undiscounted_cost;
             if best.as_ref().is_none_or(|(b, _, _)| score > *b) {
                 best = Some((
                     score,
@@ -239,8 +259,11 @@ impl Engine {
         }
         let (segmentations, tail) = self.segment_longest_prefix(scope).ok()?;
         // 敲的拼音个个音节都完整（`shabi`、`nihaoa`）就照原样读，不拿整段换成别的拼音；
-        // 整句里按敲错边读出的那条只当备选（[`Self::plain_sentence`]）
+        // 整句里按敲错边读出的那条只当备选（[`Self::plain_sentence`]）。有落点提示的只试那一键（`eomen` → `women`）
         if tail.is_empty() && segmentations.iter().any(reads_as_typed) {
+            if self.composition.has_touch_hints() {
+                return self.find_pinyin_spatial_edge_correction(scope, &segmentations);
+            }
             return None;
         }
         // 不像话的拼音试全部一处编辑；末尾单字母的只试相邻换位（`mingtain` → `mingtian`），其余合法拼音不碰
@@ -267,6 +290,7 @@ impl Engine {
         // 每个纠正扣一次编辑的代价，接受过同样的 (敲的, 要的) 音节对越多次扣得越少（个人敲错表）。
         // 相邻换位的折扣只在纠正之间比较时用（`mignti` 换位成 `mingti` 胜过换字母成 `mianti`），
         // 与原样比时不打这个折：要不要纠的门槛不因编辑类型而降（`zhongwne` 原样说得通就不纠成 中文）
+        let hints = self.composition.scope_touch_hints();
         let mut best: Option<(f64, f64, f64, Correction)> = None;
         for candidate in candidates {
             // 「删掉刚敲的最后一个字母」不算纠正：用户可能还没敲完，尾巴留着等下一键
@@ -292,8 +316,14 @@ impl Engine {
                     self.learner.typo_count(&typed, &intended)
                 });
             let transpose = matches!(candidate.edit, correction::Edit::Transpose { .. });
-            let score = conversion.score - self.typo_costs.correction_cost(transpose, accepted);
-            let edit_cost = self.typo_costs.correction_cost(false, accepted);
+            let spatial = spatial_edit_cost(&candidate.edit, &candidate.corrected, hints);
+            let mut cost = self.typo_costs.correction_cost(transpose, accepted);
+            let mut edit_cost = self.typo_costs.correction_cost(false, accepted);
+            if let Some(s) = spatial {
+                cost = cost.min(s);
+                edit_cost = edit_cost.min(s);
+            }
+            let score = conversion.score - cost;
             let undiscounted = conversion.score - edit_cost;
             if best.as_ref().is_none_or(|(best, _, _, _)| score > *best) {
                 let static_score = conversion.static_score - conversion.penalty - edit_cost;
@@ -355,4 +385,126 @@ impl Engine {
         );
         Some(found)
     }
+
+    /// 全拼原样读得通时按落点提示纠正（`eomen` → `women`、`mingyian` → `mingtian`）。
+    fn find_pinyin_spatial_edge_correction(
+        &self,
+        scope: &str,
+        segmentations: &[Segmentation],
+    ) -> Option<Correction> {
+        let (index, from, hint, corrected) =
+            self.most_edged_key(scope, correction::typo::adjacent)?;
+        let (_, typed) = self.best_complete_reading(segmentations)?;
+        let variants = parser::segment(&corrected).ok()?;
+        let (segmentation, found) = self.best_complete_reading(&variants)?;
+        if segmentation.syllables.len() < 2 || !clearly_better(&typed, &found, hint.cost) {
+            return None;
+        }
+        let static_score = found.static_score - found.penalty - hint.cost;
+        if self
+            .mixed_score_against_correction(scope)
+            .is_some_and(|mixed| mixed > static_score)
+        {
+            return None;
+        }
+        Some(Correction {
+            original: scope.to_owned(),
+            corrected,
+            edit: correction::Edit::Substitute { index, from },
+            segmentation: segmentation.clone(),
+        })
+    }
+
+    /// 双拼整段完整时按落点提示纠正。
+    fn find_shuangpin_spatial_edge_correction(
+        &self,
+        scope: &str,
+        layout: &Layout,
+        orig: &crate::shuangpin::Decoded,
+    ) -> Option<Correction> {
+        let raw_seg = orig.segmentation()?;
+        if raw_seg.syllables.len() < 2 {
+            return None;
+        }
+        let (index, from, hint, corrected) = self.most_edged_key(scope, |from, alt| {
+            layout.is_key(alt) && shuangpin_adjacent(from, alt)
+        })?;
+        let decoded = layout.decode_fuzzy(&corrected, &self.fuzzy);
+        if !decoded.is_complete() {
+            return None;
+        }
+        let segmentation = decoded.segmentation()?;
+        if segmentation.incomplete_count() > 0 || segmentation.syllables.len() < 2 {
+            return None;
+        }
+        let typed = self.convert_sentence(&raw_seg.patterns(), false)?;
+        let found = self.convert_sentence(&segmentation.patterns(), false)?;
+        if !clearly_better(&typed, &found, hint.cost) {
+            return None;
+        }
+        Some(Correction {
+            original: scope.to_owned(),
+            corrected,
+            edit: correction::Edit::Substitute { index, from },
+            segmentation,
+        })
+    }
+
+    /// 作用域里最压边的那一键：第几个、敲的是什么、落点提示，以及换掉它之后的整串。
+    fn most_edged_key(
+        &self,
+        scope: &str,
+        adjacent: impl Fn(char, char) -> bool,
+    ) -> Option<(usize, char, TouchHint, String)> {
+        let mut keys: Vec<char> = scope.chars().collect();
+        let (index, hint) = self
+            .composition
+            .scope_touch_hints()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, hint)| Some((index, (*hint)?)))
+            .filter(|&(index, hint)| {
+                keys.get(index)
+                    .is_some_and(|&from| from != hint.alt && adjacent(from, hint.alt))
+            })
+            .min_by(|a, b| a.1.cost.total_cmp(&b.1.cost))?;
+        let from = std::mem::replace(&mut keys[index], hint.alt);
+        Some((index, from, hint, keys.into_iter().collect()))
+    }
+
+    /// 音节都完整的切法里整句得分最高的一种；带占位音节的不算（`ken'eng` 的 eng 没有字，按 `ke'neng` 读）。
+    fn best_complete_reading<'s>(
+        &self,
+        segmentations: &'s [Segmentation],
+    ) -> Option<(&'s Segmentation, Conversion)> {
+        segmentations
+            .iter()
+            .filter(|s| reads_as_typed(s))
+            .take(TIED_SEGMENTATIONS)
+            .filter_map(|s| Some((s, self.convert_sentence(&s.patterns(), false)?)))
+            .filter(|(_, conversion)| !conversion.has_placeholder())
+            .max_by(|a, b| a.1.score.total_cmp(&b.1.score))
+    }
+}
+
+/// `corrected` 扣掉代价后仍比原样高出 [`SPATIAL_EDGE_WIN_MARGIN`]，且两边都没有占位音节。
+fn clearly_better(typed: &Conversion, corrected: &Conversion, cost: f64) -> bool {
+    !corrected.has_placeholder()
+        && !typed.has_placeholder()
+        && corrected.text != typed.text
+        && corrected.score - cost > typed.score + SPATIAL_EDGE_WIN_MARGIN
+}
+
+/// 这处纠正正是落点提示指向的替换时，返回提示的代价。
+fn spatial_edit_cost(
+    edit: &correction::Edit,
+    corrected: &str,
+    hints: &[Option<TouchHint>],
+) -> Option<f64> {
+    let correction::Edit::Substitute { index, .. } = *edit else {
+        return None;
+    };
+    let target = corrected.as_bytes().get(index).copied().map(char::from)?;
+    let hint = hints.get(index).copied().flatten()?;
+    (hint.alt == target).then_some(hint.cost)
 }

@@ -9,6 +9,7 @@ mod english;
 mod fuzzy;
 mod interjection;
 mod pin;
+mod typo;
 
 pub(in crate::engine) use english::KeypadWordIndex;
 
@@ -92,17 +93,19 @@ impl Engine {
                 });
             items.insert(usize::from(word_first), sentence);
         }
+        if let Some(corrected) =
+            self.nine_key_typo_candidate(keys, &lattice, first_covers_all, &items)
+        {
+            items.insert(0, corrected);
+        }
         if let Some((at, candidate)) = self.nine_key_interjection(keys, best_shape.as_ref()) {
             items.retain(|c| c.text != candidate.text);
             items.insert(at.min(items.len()), candidate);
         }
         // 叹词插好再排：用户选过、看过的读法（`6` 偏向 n）压过叹词的位置（`6` 的 哦）
         self.prefer_unpinned(&mut items, best_shape.as_ref());
-        // 中英混输：英文词按中文优先与 `english_min_position` 规则排位；
-        // 双拼并键的码不是英文拼写并键，查英文只会添乱，关掉
-        if self.keypad_shuangpin.is_none() {
-            self.insert_nine_key_english(keys, &lattice, tail, &mut items);
-        }
+        // 中英混输：英文词按中文优先与 `english_min_position` 规则排位
+        self.insert_nine_key_english(keys, &lattice, tail, &mut items);
         self.place_english(&mut items);
         // 数字串不认 `rq` 这些（`77` 多半是别的词）；拼音列或长按把字母都定下来了才算
         let letters: String = keys.chars().filter(|&c| c != '\'').collect();

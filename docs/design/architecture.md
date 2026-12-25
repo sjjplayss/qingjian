@@ -187,7 +187,7 @@ qingjian-core
 | 领域 | `qingjian-dictionary` | `qingjian-format` |
 | 领域 | `qingjian-core` | `qingjian-dictionary`、`qingjian-code`、`bamboo-slip-i18n` |
 | 领域 | `qingjian-translate`、`qingjian-lm`、`qingjian-neural` | `qingjian-core`、`qingjian-format` |
-| 领域 | `qingjian-learning` | `qingjian-core`、`qingjian-dictionary`、`qingjian-translate` |
+| 领域 | `qingjian-learning` | `qingjian-core`、`qingjian-dictionary`、`qingjian-format`、`qingjian-translate` |
 | 领域 | `qingjian-predict`、`qingjian-voice` | `qingjian-core` |
 | 领域 | `qingjian-clipboard` | `qingjian-clipboard-sync`、`qingjian-code` |
 | 渲染 | `qingjian-render` | `bamboo-slip` |
@@ -263,7 +263,17 @@ CSR 偏移与后继）原样落盘，打开时 mmap 整个文件、校验一遍�
   `pack trigram --name … --license …` → `.qjm`（含章·章句发在模型仓库，打包时按 `tools/release/models.lock` 取）。`Dictionary::from_path` 按魔数自动选
   `.qj` / TSV 路径；输入法与 CLI 有 `.qj` 就用它。
   释义表、emoji 表、英文词表还是 TSV（加载各 20 ms 以内，等有需要再进容器）。
-- 格式版本不兼容时 `FORMAT_VERSION` 加一，读旧版的代码按需保留；`Kind` 编号只增不改。
+- 格式版本不兼容时 `FORMAT_VERSION` 加一，读旧版的代码按需保留；`Kind` 编号只增不改（已停用的编号如 `2` 保留不复用）。
+
+#### 文件后缀的规则
+
+新增一种数据格式时，在 `crates/qingjian-format/src/layout/kind.rs` 增加新的 `Kind` 编号，不新增文件后缀。后缀按用途固定分为几类：
+
+- `.tsv`：用户可读、可手改的纯文本表（自定义短语、屏蔽词、中文释义）
+- `.toml`：配置文件
+- `.qj`：程序直接 mmap 读取的二进制容器；`.qjz`：压缩后用于导入导出与分发的 `.qj`（词库、释义表、输入习惯等）
+- `.qjm`：本地模型
+- `.qjt`：主题包
 
 ### 候选生成需要整句转换
 
@@ -474,7 +484,7 @@ CC-CEDICT 表（`dict-convert cedict`）保留为备用来源，覆盖面广但�
   中英模式：**Windows 与 macOS 机制不同**。macOS 用 Caps Lock 当中英切换键；Windows 按本地习惯，单击切换键在中 / 英间翻转，
   切换键由 `[shortcut] switch_mode` 勾选（`SwitchKeys`：单击 `shift`（缺省）/ 单击 `control` / `ctrl+alt+space`，可多选，空列表 = 不用键切），
   `[general] english_mode` 关掉则整个内置英文模式停用（issue #81）。**模式全局一份、存在 Server**（`Router.english`，与搜狗一致）：
-  DLL 里用户切了（切换键、语言栏按钮、右键菜单、任务栏转换模式）用 `ModeChanged` 报上去；激活、线程得到焦点（`com/focus.rs` 的
+  DLL 里用户切了（切换键、语言栏按钮、右键菜单、系统 Ctrl + Space）用 `ModeChanged` 报上去；激活、线程得到焦点（`com/focus.rs` 的
   `ITfThreadFocusSink`，切窗口时 `ITfKeyEventSink::OnSetFocus` 不触发）和每隔几拍的轮询用 `SyncMode` 取回并跟上
   （`service/mode.rs::adopt_mode`，不回报）；悬浮状态条上点「中 / 英」直接改 Server 那份。有 DLL 来取模式也就说明青简是当前输入法，
   状态条据此显示，`ImeSwitched` 收起。之前模式各应用各记一份、Server 只采纳「前台会话」的上报，后台线程激活、新应用继承都会让
@@ -492,19 +502,17 @@ CC-CEDICT 表（`dict-convert cedict`）保留为备用来源，覆盖面广但�
   每次把开关写成与模式一致（中文开、英文关；新线程里它缺省是关），系统热键下一次按下才总是真的切换、不白按；关着时按键照样送到 TIP（真机日志验过）。
   它的 Space 被系统截走，击键 sink 只看到 Ctrl 按下又抬起，会被当成单击 Ctrl，所以开关一变就作废正按着的单击（`KeyTap::cancel`）。
   装了别的键盘布局 / 输入法时 Windows 可能改用这条热键换输入法，那由系统决定。
-  **四条切换入口**——单击切换键、语言栏按钮、悬浮状态条、任务栏转换模式 compartment——都汇到 `com/service/mode.rs::set_english_mode`，
+  **四条切换入口**——单击切换键、语言栏按钮、悬浮状态条、系统 Ctrl + Space——都汇到 `com/service/mode.rs::switch_mode`，
   内置英文模式关着时在那里一并拦住（Server 侧状态条点击按同一项拦，免得两边显示不一致），此时连语言栏的「中 / 英」按钮都不登记。
   「翻译选中文字」的快捷键（缺省 Ctrl+Alt+T）**登记成 TSF 保留键**（`com/key/preserved.rs`，`ITfKeystrokeMgr::PreserveKey` → `OnPreservedKey`）：
   带 Alt 的组合是系统键、不经击键 sink（真机 `OnTestKeyDown` 里从没出现过），保留键由 TSF 在应用之前匹配，UWP 里也一样；组合激活时从
   `config.toml` 读一次（AppContainer 读不到用户目录时用缺省），命中后当作那个组合键转发给 Server 走原有的 `RequestSelection` 流程。
   DLL 记 `english_mode` 持久状态；任务栏的中 / 英指示器靠 `GUID_LBI_INPUTMODE` 语言栏按钮渲染
   （`com/mode/button.rs`，图标是设计稿 SVG 预栅格化的四档 alpha 蒙版，`mode/icon.rs` 按系统 DPI 挑档、按任务栏 `SystemUsesLightTheme` 填黑或白，Caps Lock 亮着显示「A」；第三方 TIP 单写转换模式 compartment 不出这个指示器），另外顺带写一份转换模式 compartment
-  （`GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION` 的 `TF_CONVERSIONMODE_NATIVE` 位，`com/mode/mod.rs`）。这条 compartment 还**反向同步**：激活时对它挂
-  `ITfCompartmentEventSink`（`com/mode/sink.rs`，与「输入法开 / 关」共用一个 sink），用户点任务栏中 / 英（或别的输入指示器途径）改了转换模式时 `OnChange` 读回 `NATIVE` 位、与当前
-  `english_mode` 不同才翻转（相同即我们自己写的那次，忽略以防回环），翻转只刷语言栏按钮与悬浮状态条、**不回写 compartment**
-  （`follow_system_mode`：在它自己的 `OnChange` 里写它会被拒、报 0x8000FFFF，要写的值也本来就等于当前值）；
-  **激活后的最初一瞬除外**（`service/mode.rs` 的 `CONVERSION_RESTORE_GUARD`，约 1.2 s）：msctf 会在 TIP 激活后 200–300 ms 把 profile 存的
-  转换模式写回 compartment，那不是用户操作，采纳了会被当成用户切换、改掉全局模式。Caps Lock 只管大小写，
+  （`GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION` 的 `TF_CONVERSIONMODE_NATIVE` 位，`com/mode/mod.rs`）。这条 compartment **只写不跟**：
+  它属于线程管理器、每个线程一份（[微软文档](https://learn.microsoft.com/windows/win32/tsf/predefined-compartments)），系统会把 profile 存的值写回来，
+  别的程序也会改，而青简的模式所有应用共用一份，跟了就会因为一个线程的写入把所有应用一起切成英文。
+  前台没在组句时每 320 ms 核对一次，不一致就写回当前模式（`service/mode.rs::restore_indicator`）。Caps Lock 只管大小写，
   亮着无论中英模式都直接出大写英文（微软拼音式）。`KeyModifiers` 因此带 `caps`（大小写）与 `english_mode`（持久模式）两个非物理位，
   字母大小写按 `shift XOR caps`。Router（`dispatch/key/input.rs`）里 `english = caps || english_mode`、候选只在 `english_mode && !caps && 应用允许` 时给，
   `[general] english_candidates` 关着就是纯直通。macOS 的「先上屏、再把这个键交给应用」在 Windows 上会乱序
@@ -559,7 +567,7 @@ CC-CEDICT 表（`dict-convert cedict`）保留为备用来源，覆盖面广但�
   Server 没有定时器：缓冲变化后 `schedule_rescoring` 起防抖，工人循环 `recv_timeout(router.next_tick())` 按 `RescoreState` 的节拍醒来（防抖 30 ms → `request_rescoring`；后台线程交了结果经 `Engine::set_rescoring_wake` 往工人循环投 `Work::Wake` 马上收，另有 20 ms 一次的 `poll_rescoring` 兜底，最多等 2 s），DLL 组句期间每 80 ms 的 `Poll` 也顺带 `tick`。分到了重查一次、重建候选布局（云端词与整句补全留着）、由 Server 自绘的候选窗直接重画，DLL 下一次 `Poll` 拿到新帧更新内联 preedit；翻过页 / 动过高亮不动。热加载 `[model]` 变了才重载 / 卸载。
   前文：DLL 在**起组句的那次读写编辑会话**里顺手读选区起点前 64 个 UTF-16 单元（`com/edit/surrounding.rs::text_before_caret`，拼音还没插进去、不用再开一次会话），随 `ClientMessage::Surrounding` 单向送来。**密码框与私密输入**（2026-09-12 查了微软文档 / SampleIME / Chromium 源码后定）：
   TSF 规定键盘类 TIP 必须看上下文的 `GUID_COMPARTMENT_KEYBOARD_DISABLED`（微软文档明说密码框应禁用文本服务、`IS_PASSWORD` 只是标注不提供保护；Chromium 给密码框的上下文设的就是它），
-  DLL 在 `OnTestKeyDown` / `OnKeyDown` / 保留键里始终先查它（连同 `EMPTYCONTEXT`，`com/context.rs`），非零即清掉本地残留组句态并静默放行、不组句——与 macOS 的 Secure Input 同一语义；
+  DLL 在 `OnTestKeyDown` / `OnKeyDown` / 保留键里始终先查它（连同 `EMPTYCONTEXT`，`com/context.rs`），非零即清掉本地残留组句态并放行、不组句（按键不记日志，只在标记变化时记一行是哪个标记）——与 macOS 的 Secure Input 同一语义；
   输入范围（`GUID_PROP_INPUTSCOPE`）只在起组句那次编辑会话里读一次（`com/edit/surrounding.rs::input_context`）：含 `IS_PRIVATE` / 密码 / PIN 之一算**私密**——Chromium 源码里密码框与不学习的输入框映射成 `IS_PRIVATE`（含义「别学」；2026-09-12 box 实测 Edge InPrivate 的网页文本框报的仍是 `IS_SEARCH`，`IS_PRIVATE` 只在密码框见过，这条是兜底）——私密时不读前文，并随 `ClientMessage::Privacy` 告诉 Server（客户端只在变了时发；记事本等不支持该属性的应用 `GetValue` 失败按不私密）。
   Server 按会话记 `private`、焦点切换时重设，Core `Engine::set_private`：学习器与输入日志外面各套一层 `Muted*`（写吞掉、读照常，排序不变），联想 / 翻译 / 释义兜底不发。协议版本见 `qingjian-platform::protocol::PROTOCOL_VERSION`。
 - **版本与发布**：各平台壳版本号独立（见 `docs/notes/release.md`）；`apps/windows/server/Cargo.toml` 写死自己的 `version`，

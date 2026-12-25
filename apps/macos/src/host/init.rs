@@ -104,6 +104,9 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
     if let Ok(path) = paths::resource("reigns.tsv") {
         engine.load_reigns(&path);
     }
+    if let Some(dir) = paths::bundled_chars_dir() {
+        engine.set_char_tables(dir);
+    }
     engine.set_extra_dictionaries(extra_dictionaries::load(
         paths::bundled_dicts_dir().as_deref(),
         &custom_dirs,
@@ -172,6 +175,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             vietnamese_words,
             vietnamese_glossary,
             osd,
+            on_screen_level: None,
             last_osd_english: None,
             last_osd_vietnamese: None,
             last_osd_caps: None,
@@ -224,6 +228,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             reverse_above: false,
             horizontal_grid: false,
             grid_page_keys: false,
+            grid_page_keys_by_row: false,
             highlight_keys: HighlightKeys::default(),
             extra_candidate_navigation: false,
             english_candidates: true,

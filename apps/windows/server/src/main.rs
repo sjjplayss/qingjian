@@ -218,6 +218,10 @@ fn main() -> ExitCode {
         dictionaries: config.dictionaries.clone(),
         bundled_codes_dir: bundled_codes_dir.clone(),
         bundled_reigns: generated(&root, "reigns.tsv"),
+        bundled_chars_dir: ["data/generated/chars", "assets/sample/chars"]
+            .into_iter()
+            .map(|dir| root.join(dir))
+            .find(|dir| dir.is_dir()),
         bundled_schemes_dir: dispatch::find_bundled_schemes(&root),
         aux_code: config.aux_code.clone(),
         user: user.clone(),
@@ -242,6 +246,7 @@ fn main() -> ExitCode {
     // 拼音侧与形码侧在 `configure_schemes` 里一起装配（双拼 / 注音 / 混输都在那）
     engine.set_traditional(config.general.traditional());
     engine.set_learning(config.general.learning);
+    engine.set_vocabulary_enabled(config.general.vocabulary);
     engine.set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
     engine.set_mode_keys(config.shortcut.mode);
     engine.set_aux_mode(config.general.aux_code_mode());
@@ -276,6 +281,7 @@ fn main() -> ExitCode {
     engine.set_shift_letter_compose(config.general.shift_letter.compose());
     engine.set_auto_space(config.general.auto_space);
     engine.set_half_width_symbols(&config.general.half_width_symbols);
+    engine.set_half_width_period_after_digit(config.general.half_width_period_after_digit);
     engine.set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
     engine.set_shuangpin_raw_window(config.general.shuangpin_raw_window);
     engine.set_shuangpin_full_pinyin(config.general.shuangpin_full_pinyin);

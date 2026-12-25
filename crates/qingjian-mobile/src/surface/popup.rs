@@ -24,7 +24,11 @@ pub(in crate::surface) fn draw_popups(
         };
         let flicked = flick_dir != FlickDir::None;
         let is_backspace_flick = flicked && matches!(key.action, KeyAction::Backspace);
-        let is_nine_key_flick = flicked && matches!(key.action, KeyAction::NineKeyDigit(_));
+        let is_nine_key_flick = flicked
+            && matches!(
+                key.action,
+                KeyAction::NineKeyDigit(_) | KeyAction::StrokeKey { .. }
+            );
         let down_edit = (flick_dir == FlickDir::Down)
             .then(|| match &key.action {
                 KeyAction::Letter { ch, .. } => letter_down_edit_action(*ch),
@@ -50,6 +54,8 @@ pub(in crate::surface) fn draw_popups(
         } else if let Some(edit) = down_edit {
             letter_down_edit_label(edit).to_owned()
         } else if let (true, KeyAction::NineKeyDigit(digit)) = (flicked, &key.action) {
+            digit.to_string()
+        } else if let (true, KeyAction::StrokeKey { digit, .. }) = (flicked, &key.action) {
             digit.to_string()
         } else if flicked {
             key.sub_label
@@ -182,7 +188,9 @@ pub(in crate::surface) fn draw_choice_popup(
         if selected {
             canvas.fill_round_rect(rx, ry, rw, rh, item_radius, palette.pressed);
         }
-        let title_color = if item.fresh {
+        let title_color = if selected {
+            palette.on_pressed
+        } else if item.fresh {
             palette.fresh
         } else {
             palette.text
@@ -204,11 +212,16 @@ pub(in crate::surface) fn draw_choice_popup(
                 ry + (rh - tsz.height) * 0.5,
             );
         } else {
+            let note_color = if selected {
+                palette.on_pressed_gloss
+            } else {
+                palette.gloss
+            };
             let note_style = text_style(
                 11.5,
                 scale,
                 FontWeight::REGULAR,
-                palette.gloss,
+                note_color,
                 palette.text_gamma,
             );
             let nsz = painter.measure(&item.note, &note_style);

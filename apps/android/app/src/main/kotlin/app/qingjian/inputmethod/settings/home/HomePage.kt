@@ -17,6 +17,7 @@ import app.qingjian.inputmethod.cloud.CloudConfig
 import app.qingjian.inputmethod.core.BundledData
 import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.core.store.AppUpdate
 import app.qingjian.inputmethod.core.store.SettingChoices
 import app.qingjian.inputmethod.core.store.StatsDetail
 import app.qingjian.inputmethod.core.store.Themes
@@ -74,9 +75,10 @@ class HomePage(
 
     private fun signature(settings: Settings) = listOf(
         ImeState.of(activity), settings.layout, settings.theme, settings.appearance, settings.inputOptions.learningLanguage,
+        settings.inputOptions.vocabulary,
         settings.recordClipboard, settings.clipboardLimit, ClipboardSync.enabled(activity),
         CloudConfig.load(activity).ready, VoiceConfig.load(activity).provider, UsageSummary.load(activity).todayHanzi,
-        glossaryMissing(settings),
+        glossaryMissing(settings), AppUpdate.status(activity).passiveAvailable?.version,
     )
 
     fun stale() = signature(Settings.load(activity)) != shown
@@ -137,6 +139,7 @@ class HomePage(
         val settings = Settings.load(activity)
         shown = signature(settings)
         val state = ImeState.of(activity)
+        val update = AppUpdate.status(activity).passiveAvailable
         val top = if (state.ready) listOf(statusCard(settings), todayRow()) else listOf(setupCard(state))
         return top + listOf(
             ui.group(
@@ -194,7 +197,12 @@ class HomePage(
                 null,
                 listOf(
                     ui.entry(Icon.SETTINGS, R.string.page_advanced, null, colors.tileMuted) { open(AdvancedActivity::class.java) },
-                    ui.entry(Icon.INFO, R.string.page_about, null, colors.tileMuted) { open(AboutActivity::class.java) },
+                    ui.entry(
+                        Icon.INFO,
+                        R.string.page_about,
+                        update?.let { activity.getString(R.string.home_update_badge, it.version) },
+                        colors.tileMuted,
+                    ) { open(AboutActivity::class.java) },
                 ),
             ),
         )
@@ -212,7 +220,8 @@ class HomePage(
     private fun setOrNot(set: Boolean) = activity.getString(if (set) R.string.value_set else R.string.value_unset)
 
     private fun vocabularyValue(settings: Settings): String? {
-        if (settings.inputOptions.learningLanguage == InputOptions.LEARNING_OFF) return activity.getString(R.string.home_vocabulary_off)
+        val options = settings.inputOptions
+        if (options.learningLanguage == InputOptions.LEARNING_OFF || !options.vocabulary) return activity.getString(R.string.home_vocabulary_off)
         val seen = runCatching { Vocabulary.load(activity).seen }.getOrNull() ?: return null
         return activity.getString(R.string.home_vocabulary_count, number(seen))
     }
@@ -368,6 +377,7 @@ class HomePage(
             Settings.Layout.SHUANGPIN -> R.string.layout_shuangpin
             Settings.Layout.WUBI -> R.string.layout_wubi_short
             Settings.Layout.ZHUYIN -> R.string.layout_zhuyin_short
+            Settings.Layout.STROKE -> R.string.layout_stroke_short
         }
     }
 }

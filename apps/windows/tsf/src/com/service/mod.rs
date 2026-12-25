@@ -75,8 +75,8 @@ pub struct TextService {
     /// 登记在系统语言栏上的中 / 英按钮；停用时反注册。
     mode_button: RefCell<Option<ITfLangBarItemButton>>,
 
-    /// 「转换模式」与「输入法开 / 关」两条 compartment 的事件回调；停用时撤掉。
-    mode_sinks: RefCell<Advice>,
+    /// 「输入法开 / 关」compartment 的事件回调；停用时撤掉。
+    mode_sink: RefCell<Option<Advice>>,
 
     /// 线程焦点通知（source + cookie），见 [`super::focus`]；停用时撤掉。
     focus_sink: RefCell<Option<(ITfSource, u32)>>,
@@ -120,12 +120,12 @@ pub struct TextService {
     /// 刚补完一对空成对符号时瞬态登记的 `VK_BACK` 保留键；下一键 / 退格命中 / 失焦立即撤掉。
     pair_backspace_preserved: Cell<bool>,
 
+    /// 上一个键所在的上下文是被哪个标记禁了键盘；没禁为 `None`。
+    keyboard_disabled_reason: Cell<Option<&'static str>>,
+
     /// 上一次应用过的按键行为设置；与 Server 下发的一致时就不重复应用
     /// （每一拍 `SyncMode` 都带着它，见 [`TextService_Impl::apply_input_settings`]）。
     input_settings: RefCell<Option<InputSettings>>,
-
-    /// 激活后、得到焦点后一小段时间内忽略转换模式 compartment 的变化，见 [`TextService_Impl::sync_from_conversion_mode`]。
-    conversion_guard_until: Cell<Option<Instant>>,
 
     /// 自启拉起请求后继续吞拼音键的宽限截止时刻；到点还没连上就放行字母（见 [`super::key_sink`]）。
     /// 连上即清；拉不起 Server（[`launch::LaunchOutcome::Refused`](self::launch::LaunchOutcome)）立即过期。
@@ -134,13 +134,12 @@ pub struct TextService {
     /// 宽限过期的「放行」只记一次日志，别每个键都刷一行。
     launch_grace_logged: Cell<bool>,
 
-    /// `OnTestKeyDown` 已问过 Server 的数字键结果；`OnKeyDown` 取走应用，避免再送一次。
-    /// 仅注音等会 Consumed 的数字会进这里；Passthrough 的数字在 Test 里直接放行、不缓存。
-    /// `OnTestKeyDown` 预问 Server 后若要吃，缓存结果供紧接着的 `OnKeyDown` 直接应用，避免重查一次（数字直通、组句外直通与按音节首字母跳光标共用）。
+    /// `OnTestKeyDown` 预问 Server 后若要吃，缓存结果供紧接着的 `OnKeyDown` 直接应用，避免重查一次
+    /// （数字 / 标点、组句外直通与按音节首字母跳光标共用）；Passthrough 的在 Test 里直接放行、不缓存。
     pending_preflight: RefCell<Option<next::Next>>,
 
-    /// 组句外直通键最近一次已通知 Server 的消息指纹 `(vk, lparam, GetMessageTime)`：
-    /// WinForms / `msctf` 可能对同一条 `WM_KEYDOWN` 调两次 `OnTestKeyDown`，去重避免退格被多扣一次。
+    /// 组句外预问过 Server 的键最近一次的消息指纹 `(vk, lparam, GetMessageTime)`：
+    /// WinForms / `msctf` 可能对同一条 `WM_KEYDOWN` 调两次 `OnTestKeyDown`，去重避免退格被多扣一次、成对引号翻两次。
     last_passthrough_key: Cell<Option<(u32, isize, i32)>>,
 }
 
@@ -169,11 +168,6 @@ pub(super) fn show_indicator_menu(point: POINT) {
     with_active(|service| service.show_indicator_menu(point));
 }
 
-/// 「转换模式」compartment 变了（见 [`sink`](crate::com::mode::sink)）。
-pub(super) fn on_conversion_mode_changed() {
-    with_active(TextService_Impl::sync_from_conversion_mode);
-}
-
 /// 「输入法开 / 关」compartment 变了（见 [`sink`](crate::com::mode::sink)）：系统的 Ctrl + Space。
 pub(super) fn on_keyboard_open_changed() {
     with_active(TextService_Impl::sync_from_keyboard_open);
@@ -200,6 +194,11 @@ pub(super) fn on_shift_tick() {
 /// 轮询在前台的一拍（见 [`super::poll`]）：任务栏深浅变了就让中 / 英图标重画。
 pub(super) fn on_theme_tick() {
     with_active(|service| service.mode_state.follow_taskbar_theme());
+}
+
+/// 轮询在前台的一拍、模式已跟上 Server（见 [`super::poll`]）：转换模式不一致就写回。
+pub(super) fn on_indicator_tick() {
+    with_active(TextService_Impl::restore_indicator);
 }
 
 /// 轮询取到了 Server 的全局模式（见 [`super::poll`]）；与当前相同就不动。
@@ -236,7 +235,7 @@ impl TextService {
             last_connect_failure: Cell::new(None),
             mode_state: ModeState::new(),
             mode_button: RefCell::new(None),
-            mode_sinks: RefCell::new(Vec::new()),
+            mode_sink: RefCell::new(None),
             focus_sink: RefCell::new(None),
             key_tap: KeyTap::default(),
             profile_cookie: Cell::new(None),
@@ -251,8 +250,8 @@ impl TextService {
             next_word_preserved: Cell::new(None),
             syllable_jump_preserved: Cell::new(0),
             pair_backspace_preserved: Cell::new(false),
+            keyboard_disabled_reason: Cell::new(None),
             input_settings: RefCell::new(None),
-            conversion_guard_until: Cell::new(None),
             launch_grace_until: Cell::new(None),
             launch_grace_logged: Cell::new(false),
             pending_preflight: RefCell::new(None),

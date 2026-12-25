@@ -1,5 +1,6 @@
 //! 轮询定时器：组句期间每隔一小段时间向 Server 拉一次异步结果（云端候选 / 整句补全）；
-//! 没在组句、本线程在前台时，隔几拍向 Server 取一次全局中英模式（别的应用、悬浮状态条可能切过），顺带看任务栏深浅变没变。
+//! 没在组句、本线程在前台时，隔几拍向 Server 取一次全局中英模式（别的应用、悬浮状态条可能切过），
+//! 顺带看任务栏深浅变没变、转换模式还是不是我们的。
 //! 云端结果几百毫秒后才回，那时往往没有新按键来「顺手收一次」，所以在 TSF 线程上挂一个 `WM_TIMER`；
 //! 传输仍是一问一答。定时器挂在隐藏的消息窗口上，与按键同在 STA 消息泵上跑。回调上下文在 [`context`]。
 //! 鼠标点候选窗口上屏的文本也是这样拉回来的（Server 不能直接写文档），拉到就开编辑会话写进去。
@@ -129,6 +130,7 @@ fn poll_once(context: &PollContext) {
         if tick.is_multiple_of(MODE_SYNC_EVERY) && in_foreground(context) {
             super::service::on_theme_tick();
             sync_mode(context);
+            super::service::on_indicator_tick();
         }
         return;
     }
@@ -205,17 +207,20 @@ fn retry_anchor(context: &PollContext) {
 }
 
 /// 补报用尽仍量不到可信矩形：报一次鼠标位置，至少让候选窗出现在最近一次鼠标处
-/// （只有这类宿主才走这条路）。
+/// （只有这类宿主才走这条路）。进程内候选窗已经画着的不报：报了 Server 会再摆出一扇。
 fn report_mouse_anchor(context: &PollContext) {
+    if context.shared.remote_active() {
+        return;
+    }
     let Ok(mut guard) = context.engine.try_borrow_mut() else {
         return;
     };
     let Some(client) = guard.as_mut() else {
         return;
     };
-    log("候选锚点 来源=鼠标回退（补报用尽）");
+    log("anchor retries exhausted, falling back to the mouse");
     if let Err(error) = client.position_candidates(mouse_screen_rect()) {
-        log(&format!("上报候选窗口位置失败: {error}"));
+        log(&format!("reporting the candidate position failed: {error}"));
     }
 }
 

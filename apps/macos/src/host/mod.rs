@@ -101,6 +101,9 @@ pub struct Host {
     /// 中 / 英与大小写切换时右上角一闪而过的提示。
     pub osd: ModeOsd,
 
+    /// 当前应用显示在屏幕上的窗口里最高的层级；应用自己报的够高、不用查时为 `None`。
+    on_screen_level: Option<objc2_app_kit::NSWindowLevel>,
+
     /// 上一次已经提示过的中英模式；`None` 表示还没提示过（启动后第一次只记不弹）。
     last_osd_english: Option<bool>,
 
@@ -256,6 +259,9 @@ pub struct Host {
 
     /// 横排时翻页键也把单行展开成矩阵（配置 `[general] grid_page_keys`，缺省关）。
     pub grid_page_keys: bool,
+
+    /// 横排矩阵展开后翻页键每次逐行移动而不是翻整屏（配置 `[general] grid_page_keys_by_row`，缺省关）。
+    pub grid_page_keys_by_row: bool,
 
     /// 候选高亮由哪对方向键移动（配置 `[shortcut] highlight_keys`）。
     pub highlight_keys: HighlightKeys,

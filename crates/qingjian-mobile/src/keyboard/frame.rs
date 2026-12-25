@@ -46,6 +46,7 @@ impl MobileKeyboard {
         let frame = SurfaceFrame {
             layout: &self.layout,
             palette: &self.palette,
+            composing: self.session.is_composing(),
             preedit: self.session.preedit(),
             preedit_cursor: self.session.preedit_cursor(),
             preedit_pinned: self.session.preedit_pinned(),
@@ -86,6 +87,7 @@ impl MobileKeyboard {
             clipboard_limit: self.clipboard_limit,
             code_highlight: self.code_highlight,
             top_bar: &self.top_bar,
+            overlays: &self.overlays,
         };
         let dirty = self.surface.render(&frame)?;
         if let Some(metrics) = self.surface.take_top_bar_metrics() {

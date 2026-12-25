@@ -5,6 +5,7 @@ mod key_hint;
 mod notice;
 mod panel;
 mod translation_job;
+mod window_level;
 
 pub use candidate_translation::CandidateTranslation;
 pub(super) use key_hint::KeyHintState;

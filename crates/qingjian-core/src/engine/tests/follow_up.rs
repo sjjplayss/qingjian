@@ -12,13 +12,18 @@ impl LanguageModel for FollowModel {
         None
     }
 
-    fn successors(&self, previous: &str, limit: usize) -> Vec<String> {
+    fn successors(&self, previous: &str, limit: usize) -> Vec<(String, f64)> {
         let words: &[&str] = match previous {
             "开发" => &["，", "了", "开发区管委会", "者"],
             "了" => &["吧"],
+            "吗" => &["我", "你"],
             _ => &[],
         };
-        words.iter().take(limit).map(|w| (*w).to_owned()).collect()
+        // 越靠后概率越低
+        (1..)
+            .zip(words.iter().take(limit))
+            .map(|(rank, word)| ((*word).to_owned(), -f64::from(rank)))
+            .collect()
     }
 }
 
@@ -56,6 +61,43 @@ fn the_users_own_continuations_come_first() {
 }
 
 #[test]
+fn a_rare_continuation_does_not_outrank_the_usual_one() {
+    let mut engine = follow_engine();
+    for _ in 0..5 {
+        commit_first(&mut engine, "kaifa");
+        engine.commit_follow_up("者");
+        engine.break_chain();
+    }
+    commit_first(&mut engine, "kaifa");
+    commit_first(&mut engine, "kafei");
+    engine.break_chain();
+    commit_first(&mut engine, "kaifa");
+    let words = engine.follow_ups(8);
+    assert_eq!(words[0], "者");
+    assert!(words.contains(&"咖啡".to_owned()), "{words:?}");
+}
+
+#[test]
+fn the_word_before_the_last_one_changes_the_order() {
+    let mut engine = follow_engine();
+    for (earlier, next) in [("kafei", "者"), ("kaifa", "了")] {
+        for _ in 0..3 {
+            commit_first(&mut engine, earlier);
+            commit_first(&mut engine, "kaifa");
+            engine.commit_follow_up(next);
+            engine.break_chain();
+        }
+    }
+    commit_first(&mut engine, "kafei");
+    commit_first(&mut engine, "kaifa");
+    assert_eq!(engine.follow_ups(1), ["者"]);
+    engine.break_chain();
+    commit_first(&mut engine, "kaifa");
+    commit_first(&mut engine, "kaifa");
+    assert_eq!(engine.follow_ups(1), ["了"]);
+}
+
+#[test]
 fn committing_a_follow_up_moves_the_context_on() {
     let mut engine = follow_engine();
     commit_first(&mut engine, "kaifa");
@@ -74,4 +116,36 @@ fn follow_ups_follow_traditional_output() {
     assert_eq!(engine.follow_ups(8), ["了", "者"]);
     assert_eq!(engine.commit_follow_up("了"), "了");
     assert_eq!(engine.follow_ups(8), ["吧"]);
+}
+
+#[test]
+fn long_words_fall_back_to_their_tail() {
+    let dict =
+        Dictionary::parse("你好吗\tni hao ma\t10000\n软件开发\truan jian kai fa\t9000\n").unwrap();
+    let mut engine = Engine::new(dict)
+        .with_language_model(Box::new(FollowModel))
+        .with_learner(Box::new(WordLearner::default()));
+    assert_eq!(commit_first(&mut engine, "nihaoma"), "你好吗");
+    assert_eq!(engine.follow_ups(8), ["我", "你"]);
+    assert_eq!(commit_first(&mut engine, "ruanjiankaifa"), "软件开发");
+    assert_eq!(engine.follow_ups(8), ["了", "者"]);
+}
+
+#[test]
+fn question_mark_follows_only_question_particles() {
+    let dict =
+        Dictionary::parse("你好吗\tni hao ma\t10000\n什么\tshen me\t9000\n呢\tne\t8000\n").unwrap();
+    let mut engine = Engine::new(dict).with_learner(Box::new(WordLearner::default()));
+    assert_eq!(engine.follow_up_question_mark(), None, "句首没有上文");
+    commit_first(&mut engine, "shenme");
+    assert_eq!(engine.follow_up_question_mark(), None);
+    commit_first(&mut engine, "ne");
+    assert_eq!(engine.follow_up_question_mark(), Some("？"));
+    commit_first(&mut engine, "nihaoma");
+    assert_eq!(engine.follow_up_question_mark(), Some("？"));
+    engine.set_full_width_punctuation(false);
+    assert_eq!(engine.follow_up_question_mark(), Some("?"));
+    // 问号上屏后上文断开，不再建议第二个
+    engine.punctuate('?');
+    assert_eq!(engine.follow_up_question_mark(), None);
 }

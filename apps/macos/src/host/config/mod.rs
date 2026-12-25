@@ -31,8 +31,8 @@ impl Host {
             .applied_pair_punctuation
             .is_some_and(|(prev_zh, _)| pair.0 && !prev_zh);
         self.applied_pair_punctuation = Some(pair);
-        if newly_enabled && !crate::imk::synthetic::has_access() {
-            crate::imk::synthetic::request_access();
+        if newly_enabled {
+            crate::imk::accessibility::request_if_missing();
         }
         self.apply_custom_phrases(&config);
         self.reload_chinese_glossary_if_changed(force);
@@ -57,6 +57,8 @@ impl Host {
         self.engine.set_auto_space(config.general.auto_space);
         self.engine
             .set_half_width_symbols(&config.general.half_width_symbols);
+        self.engine
+            .set_half_width_period_after_digit(config.general.half_width_period_after_digit);
         self.engine
             .set_shift_letter_compose(config.general.shift_letter.compose());
         self.apply_scheme(&config);
@@ -97,6 +99,8 @@ impl Host {
         self.engine
             .set_context_memory(config.model.context_memory_seconds);
         self.engine.set_learning(config.general.learning);
+        self.engine
+            .set_vocabulary_enabled(config.general.vocabulary);
         self.engine
             .set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
         logging::set_level(config.general.log_level);
@@ -161,6 +165,7 @@ impl Host {
             self.grid_page_keys = config.general.grid_page_keys;
             self.session.collapse();
         }
+        self.grid_page_keys_by_row = config.general.grid_page_keys_by_row;
         self.window.set_font(config.active_font());
         self.themes.refresh();
         self.window.set_render_theme(self.render_theme(&config));
@@ -326,6 +331,7 @@ impl Host {
         }
         self.reload_aux_codes_if_changed();
         self.reload_chinese_glossary_if_changed(false);
+        self.engine.refresh_learning();
         if code_word_files() != self.code_word_files {
             let config = self.settings.config().clone();
             self.apply_scheme(&config);

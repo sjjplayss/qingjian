@@ -6,12 +6,13 @@ description: "Chinese punctuation and switching between full-width and half-widt
 
 ## Chinese punctuation
 
-When you're not typing pinyin, typing `, . ? ! : ; ( ) [ ] { } < > \ ^ _ $ ~` in Chinese mode gives full-width punctuation; `{` `}` give the corner brackets 「」, `` ` `` gives the interpunct ·, and `"` `'` alternate between opening and closing quotes. A `.` after a digit stays half-width (`3.14`).
+When you're not typing pinyin, typing `, . ? ! : ; ( ) [ ] { } < > \ ^ _ $ ~` in Chinese mode gives full-width punctuation; `{` `}` give the corner brackets 「」, `` ` `` gives the interpunct ·, and `"` `'` alternate between opening and closing quotes. A `.` right after a digit stays half-width by default (`3.14`).
 
 ### Full-width and half-width
 
 - 中文标点 (Chinese punctuation) in 设置 → 输入法切换 (Settings → Input Method Switching) can be set to half-width; letters and digits aren't affected.
 - To keep only a few symbols half-width (say the backtick `` ` `` for code), write them together in 保持半角的符号 (Keep these half-width) on the same page; other punctuation still turns full-width. Available on Windows, macOS and Linux.
+- To get 。 right after a digit, turn off 数字后的句点保持半角 (Keep periods after digits half-width) on the same page (on by default). Even when it's on, `.` gives 。 once there's a space or line break after the digit or you've moved the cursor with the arrow keys. The point on the numeric keypad is always half-width.
 - On Windows and Linux, English mode has its own 英文标点 (English punctuation), half-width by default; on macOS, English mode is always half-width.
 - On Windows, clicking the ，。 cell on the floating status bar switches full-width / half-width for the current mode at any time.
 - On macOS and Windows you can enable `Ctrl + .` (`⌃ + .` on macOS) under 设置 → 快捷键 (Settings → Shortcuts) to switch full-width / half-width for the current mode. It's off by default so it doesn't take over the app's own shortcut.
@@ -25,7 +26,23 @@ Typing an opening bracket, quote or title mark also adds the closing one, with t
 - Once you move the cursor yourself or click elsewhere, closing marks are inserted as usual.
 - This covers brackets （） 【】 〔〕 ［］ ｛｝ 〖〗, corner quotes 「」 『』, title marks 《》 〈〉 ＜＞ and curly quotes “” ‘’ 〝〞; 「」 『』 in Japanese mode are closed too. On Android, tapping a paired mark in the symbol panel auto-closes it as well.
 - 成对符号自动补全 (Auto-close paired punctuation) in 设置 → 输入法切换 (Settings → Input Method Switching) is the master switch covering Chinese and Japanese modes; it's on by default on Windows and Android and off on macOS. 英文模式也补全 (Also in English mode) covers half-width ( ) [ ] { } and " in English mode and is off by default (disabled when the master switch is off): code editors and browser address bars already do this, and doing it twice leaves an extra mark. The single quote ' and < aren't paired (apostrophes in don't, comparison signs).
-- Available on macOS, Windows and Android for now (on macOS, Accessibility permission is required to move the cursor between the pair; turning the switch on in Settings brings up the permission prompt, and until access is granted only the opening mark is inserted).
+- Available on macOS, Windows and Android for now.
+- On macOS you need to give Qingjian permission first, see [Permission for paired punctuation on macOS](#Permission-for-paired-punctuation-on-macOS); without it only the opening mark is inserted.
+
+### Permission for paired punctuation on macOS
+
+After adding the closing mark, Qingjian presses ← for you to move the cursor back between the pair, so the system has to allow it to control other apps. The permission prompt appears when you turn on 成对符号自动补全 (Auto-close paired punctuation). To change it later, find Qingjian in System Settings.
+
+On macOS 27.3 and later, go to System Settings → Privacy & Security → System & App Protection Override. There are two choices:
+
+| Option | Qingjian can control | Paired punctuation |
+|---|---|---|
+| Override System Protections | Every app | Closed everywhere |
+| Choose Apps | Only the apps you add | Closed in those apps; other apps get just the opening mark |
+
+With Choose Apps, an app you add starts as Ask First. Change it to Always, or pairs won't be closed there.
+
+On earlier versions, turn on Qingjian under System Settings → Privacy & Security → Accessibility. It applies to every app.
 
 ## Typing punctuation while typing pinyin
 

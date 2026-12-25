@@ -64,9 +64,9 @@ final class AppStore: ObservableObject {
         case "NINE_KEY": return "九宫格"
         case "FOURTEEN_KEY": return "14 键"
         case "SHUANGPIN": return "双拼"
-        case "FOURTEEN_SHUANGPIN": return "双拼14"
         case "WUBI": return "五笔"
         case "ZHUYIN": return "注音"
+        case "STROKE": return "笔画"
         default: return "全键盘"
         }
     }
@@ -170,6 +170,7 @@ final class AppStore: ObservableObject {
 
     static let searchCatalog: [SearchItem] = [
         SearchItem(title: "学习语言", note: "打中文时候选词下面显示的外语译词与生词本语种", route: nil, pageTitle: "青简"),
+        SearchItem(title: "记录生词本", note: "把见过的译词和例句记在这台手机上；关掉后译词仍随候选显示", route: nil, pageTitle: "生词本"),
         // 输入
         SearchItem(title: "中文输入方案", note: "全键盘、14 键、九宫格、双拼、五笔、注音", route: .input, pageTitle: "输入"),
         SearchItem(title: "双拼方案", note: "小鹤、自然码、微软、搜狗、智能ABC、紫光、拼音加加", route: .input, pageTitle: "输入"),

@@ -118,6 +118,9 @@ pub struct Engine {
     /// 随包年号表（启动时由平台用 [`Self::load_reigns`] 读一次）。缺省为空。
     reigns: Option<crate::shortcut::ReignTable>,
 
+    /// 问字模式的拆字表与笔顺表（平台用 [`Self::set_char_tables`] 给目录）。缺省没有。
+    char_tables: crate::chaizi::CharTables,
+
     /// 启用独立日历快捷缩写（`rq` / `sj` / `xq` / `jq` / `jr`，配置 `[general] calendar_shortcuts`，缺省开；双拼 / 注音下这几个缩写是正常音节，不出）。
     calendar_shortcuts: bool,
 
@@ -158,6 +161,9 @@ pub struct Engine {
 
     /// 中文标点开着也保持半角的符号（`[general] half_width_symbols`，#893）。
     half_width_symbols: Vec<char>,
+
+    /// 光标前紧挨着数字时 `.` 保持半角（`[general] half_width_period_after_digit`，#1022）。
+    half_width_period_after_digit: bool,
 
     /// 成对符号开关：中文与日文模式一份、英文模式一份（见 [`Self::pair_punctuation`]）。
     pair_punctuation: (bool, bool),
@@ -340,6 +346,10 @@ pub struct Engine {
     /// 学习语言的词汇记录（见过 / 上屏过哪些译词）；缺省不记也不标生词。
     vocabulary: Box<dyn VocabularyTracker>,
 
+    /// 用户开关：是否往生词本记录曝光、上屏、例句与时间线（`[general] vocabulary`）。缺省开；
+    /// 关掉后候选旁仍照常显示译词，但不再标生词、也不写生词本与整句翻译。
+    vocabulary_enabled: bool,
+
     /// 释义兜底：释义表里没有的词上屏后问云端；缺省不问。
     gloss_filler: Box<dyn GlossFiller>,
 
@@ -410,15 +420,14 @@ pub struct Engine {
     /// 注音模式开关，開著時緩衝區裡是注音大千鍵位，查詞前先解成拼音（見 [`crate::zhuyin`]）。
     zhuyin: bool,
 
+    /// 笔画模式开关，开着时缓冲区里是笔画键码（`h`/`s`/`p`/`n`/`z`/`?`/`'`），见 [`crate::stroke`]。
+    stroke: bool,
+
     /// 九宫格 / 十四键方案：缓冲区里是键码（可混着已选定的字母），见 [`crate::nine_key`]。
     nine_key: bool,
 
     /// 开着 `nine_key` 时是哪种键盘。
     keypad: Keypad,
-
-    /// 并键键盘的编码是双拼方案（十四键小鹤）：音节两键一编、再并键消歧；
-    /// `None` 是全拼并键。只在 `nine_key` 开着时起作用，与 26 键双拼的 `shuangpin` 互斥使用。
-    keypad_shuangpin: Option<Arc<Layout>>,
 
     /// 九宫格 / 十四键含模糊音补充音节的码表；未开模糊音或无补充音节时为 `None`（复用静态码表）。
     nine_key_fuzzy_table: Option<crate::nine_key::CodeTable>,
@@ -551,19 +560,8 @@ const ENGLISH_SWITCH_PENALTY: f64 = 3.0;
 /// 英文词频的下限（Zipf）：没有词频的词按百万分之一算。
 const ENGLISH_ZIPF_FLOOR: f64 = 3.0;
 
-/// emoji、颜文字、符号只配给前几个候选，每个词最多几个、每样一次最多几个。
-/// 颜文字宽，一个词只跟一个，免得把横排撑长。
-const EMOJI_SCAN: usize = 5;
-const EMOJI_PER_WORD: usize = 2;
-const KAOMOJI_PER_WORD: usize = 1;
+/// emoji、颜文字、符号每样一次最多配几个。
 const EMOJI_TOTAL: usize = 3;
-
-/// 「日期 / 时间 / 星期」这几个词排在前几条里才跟快捷写法（同 emoji 配词的范围；九宫格 7474 的日期常排第四）：再往后多半是长输入的前缀词。
-const KEYWORD_SCAN: usize = 5;
-
-/// 快捷写法最多几条紧跟第一个词（sj 的十五条全插在前面，会把简拼原来第一页的
-/// 词——世纪、时间——整片推到后面去）。其余垫到候选末尾。
-const INLINE_SHORTCUTS: usize = 3;
 
 /// 自动造词：用户连着选出的两个词，合起来不在词库里、且这条接续已记过这么多次，就记成用户词。
 /// 同一段拼音里连着选出来的（`qingjian` 选 青 再选 简）是「用户把它当一个词打」的强信号，一次就造：
@@ -667,6 +665,7 @@ impl Engine {
             v_clipboard_cb: false,
             clipboard: std::sync::Arc::new(crate::shortcut::clipboard::NoClipboard),
             reigns: None,
+            char_tables: Default::default(),
             calendar_shortcuts: true,
             calendar_group_first: false,
             learner: learning::MutedLearner::new(Box::new(NoLearner)),
@@ -676,6 +675,7 @@ impl Engine {
             punctuation: Punctuation::default(),
             full_width_punctuation: true,
             half_width_symbols: Vec::new(),
+            half_width_period_after_digit: true,
             pair_punctuation: (true, false),
             custom_phrases: Vec::new(),
             custom_phrases_by_code: std::collections::HashMap::new(),
@@ -738,6 +738,7 @@ impl Engine {
             meter: Box::new(NoUsageMeter),
             metered: true,
             vocabulary: Box::new(NoVocabularyTracker),
+            vocabulary_enabled: true,
             gloss_filler: Box::new(NoGlossFiller),
             displayed: Vec::new(),
             examples: vocabulary::ExampleCollector::default(),
@@ -758,9 +759,9 @@ impl Engine {
             shuangpin_full_pinyin: false,
             shuangpin_abbreviation: false,
             zhuyin: false,
+            stroke: false,
             nine_key: false,
             keypad: Keypad::Nine,
-            keypad_shuangpin: None,
             nine_key_fuzzy_table: None,
             nine_key_english_index: std::cell::RefCell::new(None),
             nine_key_unpinned: None,

@@ -11,12 +11,13 @@ Qingjian doesn't upload what you type. Pinyin conversion, dictionaries, learning
 Only in these cases:
 
 - **Checking for updates**: once a day, see below.
+- **Opening Settings**: the lists of dictionaries, models and themes you can download are read from Gitee and GitHub, and pictures load as you browse themes; files are only downloaded after you click 下载 (Download) or 更新 (Update). These requests carry no account, device identifier or anything you've typed.
 - **AI services**: off by default; when on, data goes straight from your device to the provider you entered, never through Qingjian. For what's sent, see [AI services](../cloud/index.md#What-gets-sent).
 - **Voice input on Android**: while you speak, the audio is sent to the speech recognition service you entered; see [Android](../platforms/android.md#Voice-input).
 
 ### Checking for updates
 
-Once a day, the macOS and Windows versions read the version list (a static file) from the official site qingjian.app. When there's a new version, it's announced in the input method menu (macOS), the right-click menu of the 中 / 英 icon on the taskbar (Windows) and the 关于 (About) page in Settings; nothing is downloaded or installed automatically.
+Once a day, the macOS and Windows versions read the version list (a static file) from the official site qingjian.app. When there's a new version, it's announced in the input method menu (macOS), the right-click menu of the 中 / 英 icon on the taskbar (Windows) and the 关于 (About) page in Settings. The Android version reads it only when you open the Qingjian app, at most once a day, never while you type. Nothing is downloaded or installed automatically.
 The request carries no account, device identifier or anything you've typed, only what any network request necessarily carries (your IP address and Qingjian's version number). The version list is digitally signed, and anything that fails verification is ignored.
 
 Turn off 自动检查更新 (Check for updates automatically) under 设置 → 关于 (Settings → About) and it no longer checks online; 渠道 (Channel) lets you see only stable releases or betas too.
@@ -27,7 +28,7 @@ Everything is kept in Qingjian's data folder on your own computer, as text files
 
 - **Settings**. The AI service key is stored separately and is readable only by your user account.
 - **Typing habits**: words you've picked, words you've created, which words go together, remembered English words and accepted corrections; see [Typing habits](../personalize/habits.md).
-- **Vocabulary book**: glosses you've seen, with the matching Chinese and example sentences; see [Vocabulary book](../learning/vocabulary.md).
+- **Vocabulary book**: glosses you've seen, with the matching Chinese and example sentences; see [Vocabulary book](../learning/vocabulary.md). You can turn off 记录生词本 (Record to vocabulary book) in 设置 → 生词本 (Settings → Vocabulary book) and clear what's recorded.
 - **Statistics**: hourly character counts, keystrokes and so on — numbers only; see [Statistics](../learning/statistics.md).
 - **Glosses filled in by AI** and AI service usage (numbers only).
 - **Input log** and **runtime logs**: see below.

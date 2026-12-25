@@ -13,7 +13,7 @@ data class Settings(
     val layout: Layout,
     /** 键盘高度，相对缺省行高的百分比。 */
     val heightPercent: Int,
-    /** 全面屏适配：手势条那一截不留白，左右两个角放 [bottomLeft] / [bottomRight]。 */
+    /** 全面屏适配：键盘下面接一条底栏，左右两个角放 [bottomLeft] / [bottomRight]。 */
     val fullscreenAdapt: Boolean,
     val bottomLeft: BottomAction,
     val bottomRight: BottomAction,
@@ -71,6 +71,14 @@ data class Settings(
     val arrangement: Arrangement,
     /** 回车键发送消息（缺省关）：开着时在带 `IME_ACTION_SEND | IME_FLAG_NO_ENTER_ACTION` 的聊天多行框里显示「发送」并发送。 */
     val enterSendsMessage: Boolean,
+    /** 全键盘底排空格右侧是否显示句号键（缺省开；关掉后宽度并入空格减少误触，#1370）。 */
+    val showPeriodKey: Boolean,
+    /** 九宫格左侧栏自定义标点（JSON 字符串数组；空表示用内置默认，#1017）。 */
+    val nineKeyPunct: String?,
+    /** 符号面板「常用」自定义列表（JSON 字符串数组；空表示用内置或自动常用，#1198）。 */
+    val commonSymbols: String?,
+    /** 固定符号面板「常用」顺序，不随点击重排（#1198）。 */
+    val pinCommonSymbols: Boolean,
     /** 双拼方案（Core 的方案名，同 PC 的 `[general] shuangpin`），键盘选「双拼」时用。 */
     val shuangpinScheme: String,
     /** 双拼的 preedit 显示敲的键，不展开成全拼（同 PC 的 `shuangpin_raw_preedit`）。 */
@@ -110,8 +118,12 @@ data class Settings(
     val toolbar: List<ToolbarTool>,
     /** 实验开关：启用 Rust 全自绘键盘（`qingjian-mobile` + `AndroidBitmap_lockPixels`）。 */
     val rustKeyboard: Boolean,
+    /** 自动检查更新（仅宿主 App 每天最多读一次官网版本索引，输入法服务不查更新）。 */
+    val updateCheck: Boolean,
+    /** 更新渠道：`stable` 正式版 / `beta` 测试版。 */
+    val updateChannel: String,
 ) {
-    enum class Layout { QWERTY, NINE_KEY, FOURTEEN_KEY, ZHUYIN, SHUANGPIN, WUBI }
+    enum class Layout { QWERTY, NINE_KEY, FOURTEEN_KEY, ZHUYIN, SHUANGPIN, WUBI, STROKE }
 
     /**
      * 面板与按键的常用手排布。缺省那套一直不变（肌肉记忆）：
@@ -149,6 +161,10 @@ data class Settings(
         const val KEY_FLICK_DELETE_BY_CHAR_ENGLISH = "flick_delete_by_char_english"
         const val KEY_ARRANGEMENT = "arrangement"
         const val KEY_ENTER_SENDS_MESSAGE = "enter_sends_message"
+        const val KEY_SHOW_PERIOD_KEY = "show_period_key"
+        const val KEY_NINE_KEY_PUNCT = "nine_key_punct"
+        const val KEY_COMMON_SYMBOLS = "common_symbols"
+        const val KEY_PIN_COMMON_SYMBOLS = "pin_common_symbols"
         const val KEY_SHUANGPIN = "shuangpin_scheme"
         const val KEY_SHUANGPIN_RAW = "shuangpin_raw_preedit"
         const val KEY_SHUANGPIN_HINTS = "shuangpin_hints"
@@ -159,6 +175,7 @@ data class Settings(
         const val KEY_CODE_HIGHLIGHT = "code_highlight"
         const val KEY_FUZZY = "fuzzy"
         const val KEY_FULL_WIDTH = "full_width_punctuation"
+        const val KEY_PERIOD_AFTER_DIGIT = "half_width_period_after_digit"
         const val KEY_PAIR_PUNCTUATION = "pair_punctuation"
         const val KEY_ENGLISH_PAIR_PUNCTUATION = "english_pair_punctuation"
         const val KEY_ENGLISH_IN_CHINESE = "english_in_chinese"
@@ -169,6 +186,7 @@ data class Settings(
         const val KEY_LEARNING_LANGUAGE = "learning_language"
         const val KEY_TRADITIONAL_VARIANT = "traditional_variant"
         const val KEY_LEARNING = "learning"
+        const val KEY_VOCABULARY = "vocabulary"
         const val KEY_HOLD_SELECTIONS = "hold_selections"
         const val KEY_SPELLING_CORRECTION = "spelling_correction"
         const val KEY_ZERO_INITIAL_ABBREVIATION = "zero_initial_abbreviation"
@@ -189,6 +207,8 @@ data class Settings(
         const val KEY_TEXT_SIZE = "text_size"
         const val KEY_TOOLBAR = "toolbar"
         const val KEY_RUST_KEYBOARD = "rust_keyboard"
+        const val KEY_UPDATE_CHECK = "update_check"
+        const val KEY_UPDATE_CHANNEL = "update_channel"
 
         /** 没选过时的主题，同 PC 的缺省主题。 */
         const val DEFAULT_THEME = "qingjian"
@@ -211,8 +231,11 @@ data class Settings(
 
         fun load(context: Context): Settings {
             val prefs = preferences(context)
+            val rustKeyboard = prefs.getBoolean(KEY_RUST_KEYBOARD, true)
             return Settings(
+                // 笔画只有新版键盘有：用旧版键盘时当全键盘，存的选择不动
                 layout = Layout.entries.firstOrNull { it.name == prefs.getString(KEY_LAYOUT, null) }
+                    ?.takeUnless { it == Layout.STROKE && !rustKeyboard }
                     ?: Layout.QWERTY,
                 heightPercent = prefs.getInt(KEY_HEIGHT, 100).coerceIn(HEIGHT_MIN, HEIGHT_MAX),
                 fullscreenAdapt = prefs.getBoolean(KEY_FULLSCREEN, true),
@@ -242,6 +265,10 @@ data class Settings(
                 arrangement = Arrangement.entries.firstOrNull { it.name == prefs.getString(KEY_ARRANGEMENT, null) }
                     ?: Arrangement.STANDARD,
                 enterSendsMessage = prefs.getBoolean(KEY_ENTER_SENDS_MESSAGE, false),
+                showPeriodKey = prefs.getBoolean(KEY_SHOW_PERIOD_KEY, true),
+                nineKeyPunct = prefs.getString(KEY_NINE_KEY_PUNCT, null),
+                commonSymbols = prefs.getString(KEY_COMMON_SYMBOLS, null),
+                pinCommonSymbols = prefs.getBoolean(KEY_PIN_COMMON_SYMBOLS, false),
                 shuangpinScheme = prefs.getString(KEY_SHUANGPIN, null) ?: DEFAULT_SHUANGPIN,
                 shuangpinRawPreedit = prefs.getBoolean(KEY_SHUANGPIN_RAW, false),
                 shuangpinHints = prefs.getBoolean(KEY_SHUANGPIN_HINTS, true),
@@ -253,6 +280,7 @@ data class Settings(
                 inputOptions = InputOptions(
                     fuzzy = prefs.getStringSet(KEY_FUZZY, null).orEmpty().toSet(),
                     fullWidthPunctuation = prefs.getBoolean(KEY_FULL_WIDTH, true),
+                    halfWidthPeriodAfterDigit = prefs.getBoolean(KEY_PERIOD_AFTER_DIGIT, true),
                     pairPunctuation = prefs.getBoolean(KEY_PAIR_PUNCTUATION, true),
                     englishPairPunctuation = prefs.getBoolean(KEY_ENGLISH_PAIR_PUNCTUATION, false),
                     englishInChinese = prefs.getBoolean(KEY_ENGLISH_IN_CHINESE, true),
@@ -264,6 +292,7 @@ data class Settings(
                     learningLanguage = learningLanguage(context),
                     traditionalVariant = prefs.getString(KEY_TRADITIONAL_VARIANT, null) ?: SettingChoices.defaultTraditionalVariant,
                     learning = prefs.getBoolean(KEY_LEARNING, true),
+                    vocabulary = prefs.getBoolean(KEY_VOCABULARY, true),
                     holdSelections = prefs.getBoolean(KEY_HOLD_SELECTIONS, true),
                     spellingCorrection = prefs.getBoolean(KEY_SPELLING_CORRECTION, true),
                     zeroInitialAbbreviation = prefs.getBoolean(KEY_ZERO_INITIAL_ABBREVIATION, false),
@@ -286,7 +315,9 @@ data class Settings(
                 appearance = Appearance.of(prefs.getString(KEY_APPEARANCE, null)),
                 textSize = TextSize.of(prefs.getString(KEY_TEXT_SIZE, null)),
                 toolbar = ToolbarTool.parse(prefs.getString(KEY_TOOLBAR, null)),
-                rustKeyboard = prefs.getBoolean(KEY_RUST_KEYBOARD, true),
+                rustKeyboard = rustKeyboard,
+                updateCheck = prefs.getBoolean(KEY_UPDATE_CHECK, true),
+                updateChannel = prefs.getString(KEY_UPDATE_CHANNEL, null) ?: "stable",
             )
         }
     }

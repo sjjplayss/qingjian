@@ -185,10 +185,50 @@ impl MobileKeyboard {
         self.rebuild_layout();
     }
 
+    /// 开关全键盘空格右侧的句号键（关闭时其宽度并入空格，#1370）。
+    pub fn set_show_period_key(&mut self, show: bool) {
+        if self.layout_spec.show_period_key == show {
+            return;
+        }
+        self.layout_spec.show_period_key = show;
+        self.rebuild_layout();
+    }
+
     /// 配置用户定制的工具栏工具列表（CSV 格式，传 `None` 恢复默认）。
     pub fn set_toolbar_csv(&mut self, csv: Option<&str>) {
         self.toolbar_tools = ToolbarTool::parse_csv(csv);
         self.toolbar_scroll_px = 0.0;
+    }
+
+    /// 配置九宫格左侧自定义标点（#1017）与符号面板「常用」自定义/固定顺序（#1198）。
+    pub fn set_symbol_prefs(
+        &mut self,
+        nine_key_punct: Vec<String>,
+        common_symbols: Vec<String>,
+        pin_common_symbols: bool,
+    ) {
+        let side_changed = self.layout_spec.nine_key_punct != nine_key_punct;
+        if side_changed {
+            self.layout_spec.nine_key_punct = nine_key_punct;
+            self.side_scroll_px = 0.0;
+            self.rebuild_layout();
+        }
+        let catalog_changed = self.custom_common_symbols != common_symbols
+            || self.pin_common_symbols != pin_common_symbols;
+        if catalog_changed {
+            self.custom_common_symbols = common_symbols;
+            self.pin_common_symbols = pin_common_symbols;
+            if matches!(
+                self.panel,
+                ActivePanel::Catalog {
+                    kind: crate::panel::CatalogKind::Symbols,
+                    ..
+                }
+            ) {
+                self.refresh_panel_data();
+                self.surface.invalidate();
+            }
+        }
     }
 
     /// 当前定制工具栏列表只读引用。

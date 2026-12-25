@@ -1,5 +1,6 @@
 //! Engine 的测试：共用的样例词库、辅助函数与 mock 在这里，用例按主题分文件。
 
+mod abbreviation;
 mod auto_phrase;
 mod auto_word;
 mod aux_code;
@@ -14,6 +15,7 @@ mod contacts;
 mod context_order;
 mod correction;
 mod cross_boundary_transpose;
+mod cursor;
 mod custom;
 mod direct_aux;
 mod email;
@@ -21,7 +23,6 @@ mod emoji;
 mod english;
 mod follow_up;
 mod fourteen_key;
-mod fourteen_shuangpin;
 mod fuzzy;
 mod general;
 mod generated;
@@ -30,25 +31,30 @@ mod held;
 mod learning;
 mod lookup;
 mod nine_key;
+mod nine_key_typo;
 mod p2c_placement;
 mod pairing;
 mod panel;
 mod panel_translate;
+mod perf_u_mode;
 mod polyphone;
 mod privacy;
 mod raw;
 mod reading;
 mod reign;
 mod retraction;
+mod shortcuts;
 mod shuangpin;
 mod single_chars;
 mod spacing;
 mod spelling;
 mod split_reading;
+mod stroke;
 mod traditional;
 mod umlaut;
 mod vocabulary;
 mod voice;
+mod zero_initial;
 mod zhuyin;
 
 use std::collections::HashMap;
@@ -67,8 +73,13 @@ const SAMPLE: &str = "开发\tkai fa\t9000\n开发者\tkai fa zhe\t3000\n开饭\
 /// 带「时间」的小词库，试全拼出快捷写法。
 const KEYWORDS: &str = "时间\tshi jian\t12000\n是\tshi\t9000\n见\tjian\t5000\n";
 
+/// 样例拆字表与笔顺表。
+const SAMPLE_CHARS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/sample/chars");
+
 fn engine() -> Engine {
-    Engine::new(Dictionary::parse(SAMPLE).unwrap())
+    let mut engine = Engine::new(Dictionary::parse(SAMPLE).unwrap());
+    engine.set_char_tables(SAMPLE_CHARS);
+    engine
 }
 
 fn texts(input: &str) -> Vec<String> {

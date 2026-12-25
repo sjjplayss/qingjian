@@ -47,6 +47,11 @@ impl Engine {
             .collect();
     }
 
+    /// 数字后的 `.` 保持半角（`3.14`）；关了和别处一样出 `。`。
+    pub fn set_half_width_period_after_digit(&mut self, enabled: bool) {
+        self.half_width_period_after_digit = enabled;
+    }
+
     /// 原子更新自定义短语并同步重建 O(1) 输入码/文本索引，非法规则保持旧值。
     pub fn set_custom_phrases(&mut self, phrases: Vec<crate::CustomPhrase>) -> Result<(), String> {
         crate::custom_phrase::validate_phrases(&phrases)?;
@@ -203,6 +208,20 @@ impl Engine {
     /// 目前是否處於注音模式。
     pub fn is_zhuyin_mode(&self) -> bool {
         self.zhuyin
+    }
+
+    /// 设置是否启用笔画模式。开启后缓冲区按笔画（`h`/`s`/`p`/`n`/`z`/`?`/`'`）查询。
+    pub fn set_stroke_mode(&mut self, on: bool) {
+        if self.stroke != on {
+            self.chain.clear_code_words();
+        }
+        self.stroke = on;
+        self.forget_span_cache();
+    }
+
+    /// 当前是否处于笔画模式。
+    pub fn is_stroke_mode(&self) -> bool {
+        self.stroke
     }
 
     /// 设繁体输出：候选与上屏文本在出 Core 时换成繁体，词库与学习数据仍是简体（见 [`crate::traditional`]）。

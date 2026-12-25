@@ -21,10 +21,10 @@ You only pair once. You can rename a device; until you do, it has a random name,
 ## What syncs
 
 - Text and images sync; files don't.
-- Received items go into the history. On a computer the newest one is also put on the system clipboard, ready to paste; on Android only text is, and images have to be taken from the clipboard panel.
+- Received items go into the history. On a computer the newest one is also put on the system clipboard, ready to paste; on Android only text is, and images have to be taken from the clipboard panel. Content put there this way stays on that device: it isn't passed on through Apple's Universal Clipboard or the Windows cloud clipboard.
 - Deleting an item by hand deletes it on the other devices too. Items dropped for going over the history limit, or clearing this device's history, only affect this device.
 - A device being offline isn't a failure; items are sent once it comes back.
-- Each device syncs its whole history, including what it received from other devices. So if A is paired with B and B with C, what A copies reaches C through B, and C's reaches A through B (B has to be online). A and C aren't paired and don't see each other on the devices page. If you don't want content to reach C, don't pair B with both.
+- Each device syncs its whole history, including what it received from other devices. So if A is paired with B and B with C, B passes what A copies straight on to C, and what C copies straight on to A (B has to be online). A and C aren't paired and don't see each other on the devices page. If you don't want content to reach C, don't pair B with both.
 
 ## Connection states
 
@@ -47,3 +47,4 @@ On the devices page, click 解除配对 (Unpair) on the other device's row. Doin
 - **Does it still sync with the clipboard panel closed?** Yes. On a computer the clipboard program just has to be running: check the tray on Windows, or the clipboard icon in the menu bar on macOS.
 - **The phone didn't get it right away?** Android syncs only while the keyboard or the Qingjian app is running; if the system has closed them, it catches up the next time the keyboard comes up.
 - **Can't pair or connect?** Make sure both are on the same network. The first time you turn on sync on Windows, allow private networks if a firewall prompt appears; on macOS with the firewall on, allow 青简剪贴板 (Qingjian Clipboard) to accept incoming connections when asked. Guest networks and routers with "AP isolation" turned on may block devices from reaching each other.
+- **On macOS, picking an item didn't paste it?** The system hasn't allowed 青简剪贴板 (Qingjian Clipboard) to control that app yet. The content is already on the system clipboard, so ⌘V pastes it. For automatic pasting, allow it under System Settings → Privacy & Security → System & App Protection Override (Accessibility before macOS 27.3); if you allowed only certain apps, add that app too and set it to Always.

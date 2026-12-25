@@ -23,7 +23,7 @@ use std::sync::Arc;
 use super::input_log::ChoiceNote;
 use super::{Engine, Learner};
 use crate::sentence::{LanguageModel, segment_text};
-use crate::{Candidate, CandidateKind};
+use crate::{Candidate, CandidateKind, Correction};
 
 use crate::engine::keys::take_last_chars;
 pub use char_table::CharTable;
@@ -157,11 +157,19 @@ impl Engine {
     }
 
     /// 查询的最后一步：这页有分就按模型重排，没分记下等壳来取（返回刚记下的待打分请求，供上层按需留存快照）。
-    pub(super) fn rerank_choices(&self, items: &mut Vec<Candidate>) -> Option<ChoiceRequest> {
+    /// `correction` 是这次查询生效的整段纠错：候选按纠正后的拼音查出来，对齐也要用纠正后的拼音。
+    pub(super) fn rerank_choices(
+        &self,
+        items: &mut Vec<Candidate>,
+        correction: Option<&Correction>,
+    ) -> Option<ChoiceRequest> {
         let choice = self.choice.as_ref()?;
         let english = self.english_mode;
         let scope = self.composition.scope();
-        let keys = self.choice_alignment_keys(scope, items, english, &*choice.model)?;
+        let keys = match correction {
+            Some(correction) if !english => correction.segmentation.joined(""),
+            _ => self.choice_alignment_keys(scope, items, english, &*choice.model)?,
+        };
         // 英文模式只比英文补全，和敲的一样的那个词留在原位；中文模式只比中文，夹在里面的英文词、emoji 不动。
         // 敲错边读出的备选不比：知意把 `suran` 的 虽然 当成 `su` 是 `sui` 的简拼对齐上，重排里的语言模型分与位置先验
         // 只看词常不常用，会把它顶到用户敲对的 肃然 前面（上屏 → 商品、这俩 → 这里 都是这么丢的）。
@@ -355,17 +363,20 @@ impl Engine {
                                 * text_log_prob(previous.as_deref(), &request.texts[k], model)
                         }
                     };
-                    let scale = if multi_sentence_pool {
-                        if all_sentences {
-                            profile.sentence_terms_scale
-                        } else {
-                            1.0
-                        }
-                    } else if lead.kind == CandidateKind::Sentence
-                        && items[rank].kind == CandidateKind::Sentence
-                        && !(k == 0 && compare_as_words)
-                    {
+                    let use_sentence_scale = if multi_sentence_pool {
+                        all_sentences
+                    } else {
+                        lead.kind == CandidateKind::Sentence
+                            && items[rank].kind == CandidateKind::Sentence
+                            && !(k == 0 && compare_as_words)
+                    };
+                    let lm_scale = if use_sentence_scale {
                         profile.sentence_terms_scale
+                    } else {
+                        1.0
+                    };
+                    let prior_scale = if use_sentence_scale {
+                        profile.sentence_prior_scale(lead.syllables.len())
                     } else {
                         1.0
                     };
@@ -387,8 +398,8 @@ impl Engine {
                         )
                     } else {
                         (
-                            scale * lm,
-                            scale
+                            lm_scale * lm,
+                            prior_scale
                                 * profile.rank_weight
                                 * CHINESE_RANK_LOG_PROB[prior_rank.min(WINDOW - 1)],
                         )
@@ -422,9 +433,19 @@ impl Engine {
                 best = preferred;
             }
         }
-        if let Some(chosen) = self.chosen_long_word(items, &whole, &keys, best) {
+        if let Some(chosen) = self.chosen_long_word(items, &whole, &keys, correction, best) {
             best = chosen;
         }
+        // 在保持词级候选相对顺序不变的前提下，把重排窗口内其余整句也按融合总分降序排列，
+        // 避免后续 `trim_sentence_alternates` 按长度截断时把模型真次优整句裁掉而留下更差的静态词图路径。
+        let mut sentence_order: Vec<usize> = (0..whole.len())
+            .filter(|&k| k != best && items[whole[k].0].kind == CandidateKind::Sentence)
+            .collect();
+        sentence_order.sort_by(|&a, &b| {
+            total(&scores[b])
+                .total_cmp(&total(&scores[a]))
+                .then_with(|| a.cmp(&b))
+        });
         *self.last_choice_scores.borrow_mut() = scores;
         self.last_rescored.set(true);
         self.last_choice.set(Some(ChoiceNote {
@@ -433,9 +454,29 @@ impl Engine {
             app: request.from_app,
             ms,
         }));
+        let best_pos = whole[best].0;
         if best != 0 {
-            let candidate = items.remove(whole[best].0);
+            let candidate = items.remove(best_pos);
             items.insert(whole[0].0, candidate);
+        }
+        if sentence_order.len() >= 2 {
+            let shifted = |k: usize| {
+                let pos = whole[k].0;
+                if best != 0 && pos < best_pos {
+                    pos + 1
+                } else {
+                    pos
+                }
+            };
+            let mut slots: Vec<usize> = sentence_order.iter().map(|&k| shifted(k)).collect();
+            slots.sort_unstable();
+            let reordered: Vec<Candidate> = sentence_order
+                .iter()
+                .map(|&k| items[shifted(k)].clone())
+                .collect();
+            for (slot, cand) in slots.into_iter().zip(reordered) {
+                items[slot] = cand;
+            }
         }
         None
     }
@@ -521,9 +562,15 @@ impl Engine {
         items: &[Candidate],
         whole: &[(usize, Vec<u32>)],
         keys: &str,
+        correction: Option<&Correction>,
         best: usize,
     ) -> Option<usize> {
-        let weight = |k: usize| self.learner.choice_weight(keys, &items[whole[k].0].text);
+        // 全拼打错时选择记在敲的原串名下，打对时记在正确的拼音名下，两边都算
+        let weight = |k: usize| {
+            let text = &items[whole[k].0].text;
+            let typed = correction.map_or(0, |c| self.learner.choice_weight(&c.original, text));
+            typed.max(self.learner.choice_weight(keys, text))
+        };
         (0..whole.len())
             .filter(|&k| {
                 let candidate = &items[whole[k].0];
@@ -541,47 +588,6 @@ impl Engine {
             })
             .max_by_key(|&k| weight(k))
             .filter(|&k| weight(k) > weight(best))
-    }
-
-    /// 这段音节的字分布（选词模型按音节出的），整句词图给路径上的字打分用。算好了就给；没算过就记下来，
-    /// 等壳停顿后和选词打分一起送去后台（[`Self::request_choice`]），这次先不用。
-    pub(in crate::engine) fn char_table(
-        &self,
-        patterns: &[qingjian_dictionary::SyllablePattern<'_>],
-    ) -> Option<Arc<CharTable>> {
-        let choice = self.choice.as_ref()?;
-        let profile = choice.model.profile();
-        let limit = self
-            .choice_tier
-            .context_chars_capped(false, profile.max_context_chars);
-        let context = match &self.rescoring_before {
-            Some(before) => take_last_chars(before, limit),
-            None => self.history.recent(limit).to_owned(),
-        };
-        let key = compose_key(&context, patterns);
-        if let Some(table) = choice.table(&key) {
-            return table;
-        }
-        let mut wanted = choice.compose_wanted.borrow_mut();
-        if !wanted.iter().any(|request| request.key == key) {
-            wanted.push(ComposeRequest {
-                key,
-                context,
-                syllables: patterns
-                    .iter()
-                    .map(|p| (p.text.to_owned(), p.complete))
-                    .collect(),
-            });
-        }
-        None
-    }
-
-    /// 查询开头：上一次查询记下、还没送出的出字请求作废，只留这次要的。逐键打字时每个前缀都会记一条，
-    /// 不清的话停键后几十个过时前缀排队先算，整句那张表要等好几百毫秒（空格早就上屏了）。
-    pub(super) fn forget_stale_compose(&self) {
-        if let Some(choice) = &self.choice {
-            choice.compose_wanted.borrow_mut().clear();
-        }
     }
 
     /// 有一页等着选词模型打分，或有输入等着出字。
@@ -635,6 +641,12 @@ impl Engine {
                         choice.insert_table(key, table);
                     }
                 }
+                Finished::ComposedSentences(list) => {
+                    choice.clear_snapshot();
+                    for (key, items) in list {
+                        choice.insert_sentences(key, items);
+                    }
+                }
             }
             updated |= serial == latest;
         }
@@ -675,18 +687,6 @@ pub(in crate::engine) fn char_emission(
         })
         .sum::<f64>()
         * table.weight()
-}
-
-/// 字分布的缓存键：前文与音节串（敲全的音节后跟 `|`，没敲全的跟 `~`）。
-fn compose_key(context: &str, patterns: &[qingjian_dictionary::SyllablePattern<'_>]) -> String {
-    let mut key = String::with_capacity(context.len() + 8 * patterns.len());
-    key.push_str(context);
-    key.push('\x01');
-    for pattern in patterns {
-        key.push_str(pattern.text);
-        key.push(if pattern.complete { '|' } else { '~' });
-    }
-    key
 }
 
 fn log_softmax(logits: &[f32]) -> Vec<f64> {

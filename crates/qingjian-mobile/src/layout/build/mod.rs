@@ -5,8 +5,10 @@ pub(in crate::layout) mod japanese;
 pub(in crate::layout) mod key_spec;
 pub(in crate::layout) mod nine_key;
 pub(in crate::layout) mod numeric;
+mod pad_bottom_row;
 pub(in crate::layout) mod qwerty;
 pub(in crate::layout) mod shuangpin;
+pub(in crate::layout) mod stroke;
 pub(in crate::layout) mod symbols;
 pub(in crate::layout) mod zhuyin;
 
@@ -194,7 +196,12 @@ pub(in crate::layout) fn build_bottom_row_with(
             half: ',',
         },
     ));
-    let space_weight = if metrics.needs_globe_key { 2.05 } else { 3.0 };
+    let base_space_weight = if metrics.needs_globe_key { 2.05 } else { 3.0 };
+    let space_weight = if spec.show_period_key {
+        base_space_weight
+    } else {
+        base_space_weight + 1.0
+    };
     row.push(KeySpec::simple(
         "青简",
         None,
@@ -203,17 +210,19 @@ pub(in crate::layout) fn build_bottom_row_with(
         false,
         KeyAction::Space,
     ));
-    row.push(KeySpec::simple(
-        period_label,
-        None,
-        1.0,
-        KeyStyle::Normal,
-        true,
-        KeyAction::Punct {
-            full: '。',
-            half: '.',
-        },
-    ));
+    if spec.show_period_key {
+        row.push(KeySpec::simple(
+            period_label,
+            None,
+            1.0,
+            KeyStyle::Normal,
+            true,
+            KeyAction::Punct {
+                full: '。',
+                half: '.',
+            },
+        ));
+    }
     row.push(KeySpec::simple(
         lang_label,
         spec.language_key_hint(),

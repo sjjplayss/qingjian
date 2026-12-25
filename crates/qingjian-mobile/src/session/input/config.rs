@@ -1,7 +1,6 @@
 //! 会话设置：输入上下文、方案与选项，词库、释义表与通讯录的挂载与同步。
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use qingjian_core::nine_key::Keypad;
 use qingjian_core::{
@@ -89,10 +88,7 @@ impl InputSession {
         }
         self.shuangpin_scheme = scheme;
         self.shuangpin_raw_preedit = raw_preedit;
-        if !matches!(
-            self.active_mode,
-            KeyboardMode::Shuangpin | KeyboardMode::FourteenShuangpin
-        ) {
+        if self.active_mode != KeyboardMode::Shuangpin {
             return None;
         }
         let raw = self.engine.take_raw();
@@ -128,6 +124,8 @@ impl InputSession {
         self.engine
             .set_full_width_punctuation(options.full_width_punctuation);
         self.engine
+            .set_half_width_period_after_digit(options.half_width_period_after_digit);
+        self.engine
             .set_pair_punctuation(options.pair_punctuation, options.english_pair_punctuation);
         self.engine
             .set_english_in_chinese(options.english_in_chinese);
@@ -138,6 +136,7 @@ impl InputSession {
         self.engine.set_chinese_first(options.chinese_first);
         self.set_learning_language(options.learning_language());
         self.engine.set_learning(options.learning);
+        self.engine.set_vocabulary_enabled(options.vocabulary);
         self.engine
             .set_auto_phrase(options.auto_phrase, options.auto_phrase_max_chars);
         self.engine.set_hold_selections(options.hold_selections);
@@ -174,8 +173,8 @@ impl InputSession {
 
     pub(in crate::session::input) fn sync_scheme_to_engine(&mut self) {
         self.engine.set_nine_key(false);
-        self.engine.set_keypad_shuangpin(None);
         self.engine.set_zhuyin_mode(false);
+        self.engine.set_stroke_mode(false);
         self.engine.set_shuangpin(None);
         self.engine.set_code_scheme(None);
         self.engine.set_phonetic(true);
@@ -189,12 +188,6 @@ impl InputSession {
             KeyboardMode::FourteenKey => {
                 self.engine.set_nine_key(true);
                 self.engine.set_keypad(Keypad::Fourteen);
-            }
-            KeyboardMode::FourteenShuangpin => {
-                self.engine.set_nine_key(true);
-                self.engine.set_keypad(Keypad::Fourteen);
-                self.engine
-                    .set_keypad_shuangpin(Some(Arc::new(self.shuangpin_scheme.layout().clone())));
             }
             KeyboardMode::Shuangpin => {
                 self.engine.set_shuangpin(Some(self.shuangpin_scheme));
@@ -222,6 +215,9 @@ impl InputSession {
             }
             KeyboardMode::Zhuyin => {
                 self.engine.set_zhuyin_mode(true);
+            }
+            KeyboardMode::Stroke => {
+                self.engine.set_stroke_mode(true);
             }
         }
     }

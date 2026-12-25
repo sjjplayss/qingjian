@@ -94,6 +94,10 @@ pub struct GeneralConfig {
     /// 缺省关：翻页键照旧整页翻（#805）。
     pub grid_page_keys: bool,
 
+    /// 矩阵展开后翻页键（主翻页键、额外翻页键、PageUp / PageDown、Tab）每次逐行移动，而不是一次翻一整屏（#846）。
+    /// 缺省关：展开后翻页键一次翻一屏（6 行）。
+    pub grid_page_keys_by_row: bool,
+
     /// 竖排的候选窗口放在光标上方时（下方放不下）候选倒着排，1 在最下面、紧挨输入行。缺省关：1 总在最上面。
     pub vertical_reverse_above: bool,
 
@@ -179,7 +183,7 @@ pub struct GeneralConfig {
     /// 连按两次 Shift 时切换到的第三输入法；缺省关。当前先保存用户选择，运行时接入随第三输入法实现补上。
     pub double_shift_input: ThirdInputMethod,
 
-    /// 中文模式下不在组句时敲的标点转成全角（`，。？！` 等，数字后的 `.` 保持半角）。
+    /// 中文模式下不在组句时敲的标点转成全角（`，。？！` 等；数字后的 `.` 见 `half_width_period_after_digit`）。
     /// Windows 悬浮状态条上可点切换；macOS 在偏好设置中选择默认模式。
     pub full_width_punctuation: bool,
 
@@ -196,6 +200,9 @@ pub struct GeneralConfig {
     /// 中文标点开着也保持半角的符号，几个字符连写（如 `` ` `` 让它出反引号而不是 `·`，#893）；缺省空。
     /// 只认会转全角的标点，别的字符忽略。
     pub half_width_symbols: String,
+
+    /// 中文标点开着、光标前紧挨着数字时 `.` 保持半角（`3.14`，#1022）；关了出 `。`。小键盘的点一律半角。缺省开。
+    pub half_width_period_after_digit: bool,
 
     /// 组句中敲会转全角的标点（`,` `.` `?` `!` 等，翻页键除外）先把高亮候选上屏、再补该标点
     ///（`nihao,` 一气打完「你好，」）。缺省关：标点进英文直输段整段原样上屏，与以前一致。
@@ -299,6 +306,10 @@ pub struct GeneralConfig {
     /// 学习输入习惯：按选择调整候选顺序、记新词与敲错纠正。关掉后不再记，已学的仍参与排序。
     pub learning: bool,
 
+    /// 记录生词本：将上屏的译词、例句与时间线记入本机生词本（`user-vocab.tsv` / `vocab-log.tsv`）。
+    /// 缺省开；关掉后候选旁仍照常显示译词，但不再记新记录、也不标生词，已记的保留，可在生词本页清空。
+    pub vocabulary: bool,
+
     /// 把系统的文本替换（macOS「键盘 → 文本替换」）并进自定义短语：输入码敲全后短语排在候选前面，同权重时排在用户自己的短语之后。只有 macOS 用。
     pub system_text_replacements: bool,
 
@@ -330,6 +341,7 @@ impl Default for GeneralConfig {
             layout: LayoutMode::default(),
             horizontal_grid: false,
             grid_page_keys: false,
+            grid_page_keys_by_row: false,
             vertical_reverse_above: false,
             renderer: CandidateRenderer::default(),
             font: String::new(),
@@ -361,6 +373,7 @@ impl Default for GeneralConfig {
             pair_punctuation: !cfg!(target_os = "macos"),
             english_pair_punctuation: false,
             half_width_symbols: String::new(),
+            half_width_period_after_digit: true,
             punct_commits: false,
             aux_code_mode: "trigger".to_owned(),
             aux_code_key: qingjian_core::DEFAULT_AUX_CODE_KEY.to_string(),
@@ -388,6 +401,7 @@ impl Default for GeneralConfig {
             log_level: LogLevel::default(),
             input_log: true,
             learning: true,
+            vocabulary: true,
             system_text_replacements: true,
             menubar_indicator: true,
         }

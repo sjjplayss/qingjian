@@ -13,6 +13,10 @@ pub struct InputOptions {
     /// 中文键盘的标点键出全角（，。）还是半角（,.）。
     pub full_width_punctuation: bool,
 
+    /// 数字后的点保持半角（同 PC 的 `[general] half_width_period_after_digit`），缺省开。
+    #[serde(default = "default_true")]
+    pub half_width_period_after_digit: bool,
+
     /// 中文与日文键盘敲左括号、左引号、左书名号时连右半边一起补上（PC 的 `[general] pair_punctuation`）。
     #[serde(default = "default_true")]
     pub pair_punctuation: bool,
@@ -50,6 +54,9 @@ pub struct InputOptions {
     /// 学习输入习惯（PC 的 `[general] learning`）：关了不再记新的，已学的照常参与排序。
     #[serde(default = "default_true")]
     pub learning: bool,
+    /// 记录生词本（PC 的 `[general] vocabulary`）：关了候选旁仍显示译词，不再记生词与例句。
+    #[serde(default = "default_true")]
+    pub vocabulary: bool,
     /// 是否学习连续上屏的五笔新词，不改变拼音、双拼学习规则。
     #[serde(default = "default_true")]
     pub auto_phrase: bool,

@@ -167,6 +167,7 @@ impl Router {
             return;
         }
         reload.last_check = Instant::now();
+        self.engine.refresh_learning();
         if let Some(updates) = &reload.updates {
             updates.poll(&reload.update);
         }
@@ -299,6 +300,8 @@ impl Router {
         self.engine.set_traditional(config.general.traditional());
         self.engine.set_learning(config.general.learning);
         self.engine
+            .set_vocabulary_enabled(config.general.vocabulary);
+        self.engine
             .set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
         self.engine.set_mode_keys(config.shortcut.mode);
         self.engine.set_aux_mode(config.general.aux_code_mode());
@@ -347,6 +350,8 @@ impl Router {
         self.engine.set_auto_space(config.general.auto_space);
         self.engine
             .set_half_width_symbols(&config.general.half_width_symbols);
+        self.engine
+            .set_half_width_period_after_digit(config.general.half_width_period_after_digit);
         self.engine.set_pair_punctuation(
             config.general.pair_punctuation,
             config.general.english_pair_punctuation,

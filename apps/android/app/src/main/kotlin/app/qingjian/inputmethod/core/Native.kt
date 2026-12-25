@@ -286,6 +286,12 @@ internal object Native {
     /** 学习语言 [language]（代码，如 `ja`）有没有释义表（随包的或下载的）；首页据此提示去下载。 */
     external fun hasGlossary(dataDir: String, userDir: String, language: String): Boolean
 
+    /** 读取本地缓存的检查更新状态（不联网），回 `{dev, due, checked_at, available, passive_available}` JSON。 */
+    external fun updateStatus(userDir: String, currentVersion: String, autoCheck: Boolean, channel: String): String?
+
+    /** 阻塞检查一次更新并落盘（只能在后台线程调），回 `{status, available, error}` JSON。 */
+    external fun checkUpdate(userDir: String, currentVersion: String, channel: String): String?
+
     /** 识别出的一段文字上屏（Core 转繁体、记历史与统计），回一帧。 */
     external fun commitVoice(handle: Long, text: String): String?
 
@@ -385,7 +391,19 @@ internal object Native {
         longPressUpper: Boolean,
     )
 
+    external fun mobileSetShowPeriodKey(handle: Long, enabled: Boolean)
+
     external fun mobileSetToolbar(handle: Long, csv: String?)
+
+    external fun mobileSetSymbolPrefs(
+        handle: Long,
+        nineKeyPunct: String?,
+        commonSymbols: String?,
+        pinCommonSymbols: Boolean,
+    )
+
+    /** 符号自定义页的缺省内容、快捷添加候选与上限，JSON 对象 `{nine_key, common}`。 */
+    external fun symbolPresetsJson(): String
 
     external fun mobileSetQuickToggles(
         handle: Long,
@@ -499,7 +517,29 @@ internal object Native {
 
     external fun mobileSetCodeHighlight(handle: Long, enabled: Boolean)
 
-    external fun mobileClipboardImagesJson(handle: Long): String?
+    external fun mobileShowNotice(
+        handle: Long,
+        message: String,
+        actionId: String,
+        durationMs: Long,
+        nowMs: Long,
+    ): Long
+
+    external fun mobileHideNotice(handle: Long): Boolean
+
+    external fun mobileHasNotice(handle: Long): Boolean
+
+    external fun mobileTriggerSyncNeon(
+        handle: Long,
+        phase: String,
+        speedBytesPerSec: Long,
+        animated: Boolean,
+        nowMs: Long,
+    ): Long
+
+    external fun mobileCloseImagePreview(handle: Long): Boolean
+
+    external fun mobileHasImagePreview(handle: Long): Boolean
 
     external fun mobileCommitVoice(handle: Long, text: String): String?
 

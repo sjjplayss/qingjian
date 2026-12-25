@@ -138,6 +138,39 @@ impl Lattice {
         self.complete_path
     }
 
+    /// 有没有一条走到底的路径，连末音节也是完整的（或已选定的）。
+    pub fn has_full_complete_path(&self) -> bool {
+        if self.is_empty() || !self.complete_path {
+            return false;
+        }
+        let mut reachable = vec![false; self.end + 1];
+        reachable[0] = true;
+        for start in 0..self.end {
+            if !reachable[start] {
+                continue;
+            }
+            for edge in &self.edges[start] {
+                if edge.position.complete || edge.position.pinned {
+                    reachable[edge.next] = true;
+                }
+            }
+        }
+        reachable[self.end]
+    }
+
+    /// 只留完整（或已选定）音节的边；这样走不到底时为空。
+    pub(crate) fn into_complete(mut self) -> Option<Self> {
+        let mut can_reach = vec![false; self.end + 1];
+        can_reach[self.end] = true;
+        for start in (0..self.end).rev() {
+            self.edges[start].retain(|edge| {
+                (edge.position.complete || edge.position.pinned) && can_reach[edge.next]
+            });
+            can_reach[start] = !self.edges[start].is_empty();
+        }
+        (!self.is_empty()).then_some(self)
+    }
+
     /// 全部顶点的出边表，长度为 `end`。
     pub fn edges(&self) -> &[Vec<LatticeEdge>] {
         &self.edges

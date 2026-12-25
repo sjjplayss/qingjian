@@ -102,41 +102,6 @@ fn fourteen_key_shuangpin_and_numeric_return_to_primary() {
 }
 
 #[test]
-fn fourteen_shuangpin_reuses_fourteen_key_layout_and_decodes_xiaohe() {
-    let mut kb = sample_keyboard(SurfaceMetrics::default());
-    kb.set_shuangpin("xiaohe", false, true);
-    kb.set_mode(KeyboardMode::FourteenShuangpin);
-    assert_eq!(kb.mode(), KeyboardMode::FourteenShuangpin);
-    // 皮肤与原十四键一致：并键键面 + 分词键都在
-    assert!(
-        kb.layout()
-            .keys
-            .iter()
-            .any(|k| matches!(k.action, KeyAction::PairKey { code: 'Q', .. }))
-    );
-    assert!(
-        kb.layout()
-            .keys
-            .iter()
-            .any(|k| matches!(k.action, KeyAction::Separator))
-    );
-    // 你好 nihc 在十四键上点 B U G C
-    for (idx, code) in "BUGC".chars().enumerate() {
-        let (x, y) = find_key_center(
-            &kb,
-            |a| matches!(a, KeyAction::PairKey { code: c, .. } if *c == code),
-        );
-        tap_at(&mut kb, 1, x, y, 200 + idx as u64 * 40);
-    }
-    assert_eq!(kb.mode(), KeyboardMode::FourteenShuangpin);
-    assert!(
-        kb.session().candidates().iter().any(|c| c.word == "你好"),
-        "十四键小鹤 BUGC 应查出「你好」: {:?}",
-        kb.session().candidates()
-    );
-}
-
-#[test]
 fn zhuyin_layout_and_options_json() {
     let mut kb = sample_keyboard(SurfaceMetrics::default());
 
@@ -307,4 +272,68 @@ fn user_layout_and_language_switches_emit_settings_without_polluting_programmati
         }),
         "从英文切中文布局应同步 language 设置: {pick_cmds:?}"
     );
+}
+
+#[test]
+fn show_period_key_toggle_hides_period_and_expands_space() {
+    let mut kb = sample_keyboard(SurfaceMetrics::default());
+
+    for mode in [
+        KeyboardMode::Qwerty,
+        KeyboardMode::Shuangpin,
+        KeyboardMode::Wubi,
+    ] {
+        let _ = kb.set_mode(mode);
+        kb.set_show_period_key(true);
+        let period_shown = kb
+            .layout()
+            .keys
+            .iter()
+            .find(|k| matches!(k.action, KeyAction::Punct { half: '.', .. }))
+            .expect("默认应显示句号键")
+            .width;
+        let space_before = kb
+            .layout()
+            .keys
+            .iter()
+            .find(|k| matches!(k.action, KeyAction::Space))
+            .expect("应存在空格键")
+            .width;
+
+        kb.set_show_period_key(false);
+        assert!(
+            !kb.layout()
+                .keys
+                .iter()
+                .any(|k| matches!(k.action, KeyAction::Punct { half: '.', .. })),
+            "{mode:?} 关闭空格旁句号键后不应再出现句号键"
+        );
+        assert!(
+            kb.layout()
+                .keys
+                .iter()
+                .any(|k| matches!(k.action, KeyAction::Punct { half: ',', .. })),
+            "{mode:?} 关闭句号键应保留逗号键"
+        );
+        let space_after = kb
+            .layout()
+            .keys
+            .iter()
+            .find(|k| matches!(k.action, KeyAction::Space))
+            .expect("应存在空格键")
+            .width;
+        assert!(
+            space_after > space_before + period_shown * 0.8,
+            "{mode:?} 关闭句号键后空格应明显加宽: before={space_before}, after={space_after}, period={period_shown}"
+        );
+
+        kb.set_show_period_key(true);
+        assert!(
+            kb.layout()
+                .keys
+                .iter()
+                .any(|k| matches!(k.action, KeyAction::Punct { half: '.', .. })),
+            "{mode:?} 重新开启后应恢复句号键"
+        );
+    }
 }
