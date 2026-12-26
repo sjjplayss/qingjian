@@ -134,6 +134,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - v 模式日期的农历（`shortcut/lunar.rs`，换算只走 `lunar-lite`）与年号（`shortcut/reign.rs`）按输入精度给，插在前三条公历写法之后。年号表是 qingjian-dicts 的 `reigns`（八列 TSV，`dicts.lock` 装成 `data/generated/reigns.tsv`），壳在启动时 `Engine::load_reigns` 读一次，不热加载；Android 还没接。
   改元边界与「第几年」都按农历年月判；同一天几个年号时 `主线` 列为 1 的先列。
 - 数量上限：`[general] emoji` / `kaomoji` / `symbols`（各 0–3，缺省 3 / 1 / 1，旧配置 emoji 的布尔读成 3 / 0）。emoji 表、颜文字、符号与 `words.tsv` 都在 `crates/qingjian-core/data/`，编进程序。
+  一到十的 ①～⑩ 不走符号表：只在整段是一个打完的音节时插在第 `FIRST_SINGLE_CHAR_BY` 位（`ranking::insert_circled_number`），数字的读音太常打，不能紧跟在字后面。
 - 中西文自动空格（`[general] auto_space`，缺省关）：上文取最近一条没退格的上屏末字，还没上屏过时用组句首键读到的应用前文，不知道上文就不补；
   上屏译词与连续选英文词的词间空格不看这个开关。
 
@@ -209,6 +210,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 删除整句（`Engine::forget`）清选择记录与用户词，短整句再用 `forget_pair` 删相邻两词的转移；退格撤回（`apply_retraction`）在新选候选的读音键与刚删那次的键串一致时也触发（手误打成 `zuoshangjao` 纠回再选）。
 - 没接选词模型时的单字调序在 `engine/choice/context.rs`：按上文、个人接续、位置先验与最近纠正（`RecentPicks`，只记没要首选、挑了别的单字的那次，只在内存）重排前一页单字。
   章句是词级模型，高频双字词合成了一个词，单字上文时补算 `ln P(prev+c) − ln P(prev)`（`好` 后 `ba` 出 吧）。逐字新用户回放脚本是 `eval-dev/scripts/synth_char_user.py`。
+- 紧邻数字后的单位与量词加分（`engine/digit_context.rs`）：`UNITS` 表里的词盖住整段、读音正好时，词级得分加 `DIGIT_UNIT_BONUS`，选择次数按同音里选得最多的算：次数比得分先比，又不分前面有没有数字，不这样算，用过一阵的人平时常打的 好、可 会一直压着 号、克。加分要小到压不过「和、是」这类常跟在数字后面的字，改表或改常数时拿真实文本里「数字 + 词」的样例比。
+  前面是不是数字，优先看应用给的光标前文（`rescoring_before`），没有时看 Core 自己记的 `DigitContext`（与标点用的 `digits_before` 分开：那个在打第一个字母时就清了）。数字透传照旧断开上屏链，两侧的中文不记成词对。
 - 手机笔画键盘：`Engine::set_stroke_mode`，缓冲区存 `h` / `s` / `p` / `n` / `z` / `?`（任意一笔）/ `'`（分字），查询在 `engine/query/stroke.rs`，单字查笔顺表、多字词用首段常用字的读音扫词库再逐字核笔顺，不另建索引。
   左列部首的笔顺（`stroke/mod.rs` 的 `RADICALS`）必须与笔顺表一致，有测试比对。笔画模式下不走纠错、辅码、问字与联网预测。
 - 九宫格 / 十四键的模糊音与中英混输在 `engine/query/nine_key/{fuzzy,english}.rs`：模糊音按键盘增量建表，拼音行与上屏消耗沿 DAG 对齐，保证模糊音节长度与键数不等时（`94` 对 `zhi`）精确消耗输入键。
@@ -385,6 +388,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 ## crates/qingjian-download
 
+- 词库清单顶层的 `contribute_url` 是官网的词条投稿页，由词库仓库的 `tools/index.py` 写；只认 `https://qingjian.app/` 下的地址，写坏了只是不显示入口，不影响列词库。
 - 词库、模型、主题三个仓库同一套，桌面设置程序与 Android 共用（主题只有桌面用）。`RemoteIndex` 同时取 Gitee 与 GitHub 的 `index.json`，先回来且读得懂的用；`Downloads` 一次一个，按 `manifest.json` 分块核对 SHA-256，中途失败不动原来装着的。
 - 主题包（`Install::File`）只核对后原样放到 `downloads/themes/`，解包、校验与安装由设置程序走手动导入那一段（`settings/themes`），装完删包；主题清单、封面与截图读主题仓库的 `index` 分支（发版任务每次整个换掉），不在 main；标签的译名也在清单里，来自那边的 `tags.json`。
 - `DownloadError` 不带文案，各端自己翻。连接类错误分类时丢了底层原因，`describe` 前先记一条 debug 日志（TLS 握手失败、连接被重置都显示成「连不上」）。
